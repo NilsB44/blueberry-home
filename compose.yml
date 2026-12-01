@@ -15,7 +15,7 @@ services:
       context: .
       dockerfile: web/Dockerfile
       args:
-        # Set by scripts/update-hub.sh: the commit and its date, shown on the home page.
+        # Set by scripts/update-hub.sh: the commit and when it was installed, shown on the home page.
         HUB_VERSION: ${HUB_VERSION:-}
     restart: unless-stopped
     # IPv4 only, on purpose. On IPv6, Docker relays connections through its own proxy and the
@@ -60,6 +60,8 @@ services:
       HUB_NETWORK_SCAN_PATH: /srv/data/network-scan.json
       # Written every 5 minutes by scripts/pi-earn-status.py (bandwidth-sharing/setup.sh).
       HUB_EARN_STATUS_PATH: /srv/data/earn-status.json
+      # A line per install, appended by scripts/update-hub.sh into ./data/api on the Pi.
+      HUB_DEPLOY_LOG_PATH: /srv/data/deploys.log
     volumes:
       - ./data/api:/srv/data
       # Shared files. On the Pi, point this at the SSD, e.g. /mnt/ssd/files:/srv/files.

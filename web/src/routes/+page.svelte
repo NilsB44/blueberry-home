@@ -27,7 +27,8 @@
 		date: m[1],
 		text: m[2]
 	}));
-	// "abc1234 · 2026-11-23": the commit the hub was built from, set by scripts/update-hub.sh.
+	// "abc1234 · 2026-11-23 14:05": the commit and when it was installed (Stockholm time),
+	// set by scripts/update-hub.sh.
 	const version = import.meta.env.VITE_HUB_VERSION;
 
 	let modules = $state<ModuleInfo[]>([]);

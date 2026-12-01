@@ -40,11 +40,16 @@ export type ScanInfo = {
 	new_devices: number | null;
 };
 
+export type Install = { at: string; commit: string; subject: string };
+
+export type Deploys = { versions: number; installs: number; recent: Install[] };
+
 export type Overview = {
 	internet: Internet;
 	speed: SpeedTest | null;
 	health: Health;
 	scan: ScanInfo;
+	deploys: Deploys;
 	refused_7d: number | null;
 };
 

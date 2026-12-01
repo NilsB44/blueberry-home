@@ -12,9 +12,12 @@ if [[ "${1:-}" == "--if-changed" ]]; then
 	fi
 fi
 git pull --ff-only
-# Shown at the bottom of the hub's home page, so you can see which version is running.
-export HUB_VERSION="$(git log -1 --format='%h · %cs')"
+# Shown at the bottom of the hub's home page: the commit and when this build was installed.
+export HUB_VERSION="$(git log -1 --format='%h') · $(TZ=Europe/Stockholm date '+%Y-%m-%d %H:%M')"
 docker compose build --pull
 docker compose up -d
 docker image prune -f
+# One line per install, listed on the Network page: "<time> <commit> <subject>".
+mkdir -p data/api
+echo "$(date -Iseconds) $(git log -1 --format='%h %s')" >>data/api/deploys.log
 echo "Blueberry Home is up to date: $(git log -1 --format='%h %s')"

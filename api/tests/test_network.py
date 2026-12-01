@@ -316,3 +316,22 @@ def test_scanner_output_is_what_the_hub_reads(monkeypatch, tmp_path):
     out = tmp_path / "scan.json"
     scanner.write(report, out)
     assert json.loads(out.read_text())["gateway"] == "192.168.1.1"
+
+
+def test_overview_lists_installs_from_the_deploy_log(admin_client):
+    assert admin_client.get("/api/network/overview").json()["deploys"] == {
+        "versions": 0,
+        "installs": 0,
+        "recent": [],
+    }
+    get_settings().deploy_log_path.write_text(
+        "2026-12-01T05:10:00+01:00 abc1234 Add a Costs page\n"
+        "garbage line\n"
+        "2026-12-01T22:31:05+01:00 def5678 Show install time\n"
+        "2026-12-02T05:12:00+01:00 def5678 Show install time\n"
+    )
+    deploys = admin_client.get("/api/network/overview").json()["deploys"]
+    assert deploys["versions"] == 2
+    assert deploys["installs"] == 3
+    assert [i["commit"] for i in deploys["recent"]] == ["def5678", "def5678", "abc1234"]
+    assert deploys["recent"][-1]["subject"] == "Add a Costs page"
