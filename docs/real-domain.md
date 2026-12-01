@@ -37,16 +37,39 @@ Then `docker compose up -d --build`. `docker compose logs web` should say
 
 ## 4. Point the name at the Pi
 
-The name only needs to work at home, so add it to Pi-hole rather than to Cloudflare: in the
-Pi-hole admin page, Settings → Local DNS Records, add `hub.example.com → <Pi IP>` (see
-[pi-hole.md](pi-hole.md)). Devices must use Pi-hole for DNS, which they do when the router hands
-out the Pi as the DNS server.
+In Cloudflare, under DNS → Records, add an `A` record `hub.example.com → <Pi IP>` (the Pi's
+home address, e.g. `192.168.0.74`) with Proxy status **DNS only** (grey cloud). Every device
+finds it with no setup, and outside your home that address leads nowhere. If your router drops
+DNS answers that point at home addresses ("DNS rebind protection"), allow the name there, or
+add the record to Pi-hole instead (Settings → Local DNS Records, see [pi-hole.md](pi-hole.md)).
+
+## 5. Away from home (optional)
+
+The same name works away too, through Tailscale, and home keeps working without it. Set up
+Tailscale first ([security.md](security.md), "Setting up Tailscale"), then let the Pi carry
+traffic for its own home address:
+
+```bash
+sudo tailscale set --advertise-routes=<Pi IP>/32 --snat-subnet-routes=false
+```
+
+In the Tailscale admin page, open the Pi's ⋯ menu → Edit route settings and approve the route.
+The phone apps use approved routes by default.
+
+Away, a phone with Tailscale on looks up the name as usual, gets the Pi's home address, and
+Tailscale carries it there. The hub sees it as an away visit (a `100.x` address), so away
+access must be on (Security page). At home, turn Tailscale off on the phone, or it counts as
+away too.
+
+`--snat-subnet-routes=false` matters: with it left on, away visits would look like they come
+from inside the Pi and skip the away access switch. The weekly check fails if it's ever on.
 
 ## When something's off
 
-- **The phone can't find `hub.example.com`:** it isn't asking Pi-hole. Turn off Android's
-  Private DNS or iCloud Private Relay for the Wi-Fi, or check the router gives out the Pi as DNS.
+- **The phone can't find `hub.example.com`:** check `nslookup hub.example.com` gives the Pi's
+  address. If you used Pi-hole, the phone may be skipping it: turn off Android's Private DNS or
+  iCloud Private Relay for the Wi-Fi.
 - **`API token ... appears invalid` in the logs:** the token in `.env` is wrong or has quotes
   around it.
-- **Away access over Tailscale:** a `*.ts.net` name can't get a certificate this way, so keep
-  `HUB_HOSTNAME` to your domain only while `HUB_TLS=cloudflare`.
+- **A `*.ts.net` name in `HUB_HOSTNAME`:** it can't get a certificate this way, so keep
+  `HUB_HOSTNAME` to your domain only. Use the next section for away access instead.

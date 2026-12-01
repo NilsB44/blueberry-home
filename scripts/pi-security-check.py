@@ -260,7 +260,28 @@ def check_tailscale() -> dict:
             "Tailscale Funnel is on, which publishes the Pi to the whole internet. Turn it "
             "off: sudo tailscale funnel reset.",
         )
+    prefs = run("tailscale", "debug", "prefs")
+    if prefs and prefs.returncode == 0 and subnet_snat_on(prefs.stdout):
+        return check(
+            "tailscale",
+            title,
+            "fail",
+            "The Pi shares a subnet route with source NAT on, so away visits reach the hub as "
+            "if from home and skip the away access switch. Fix: sudo tailscale set "
+            "--snat-subnet-routes=false.",
+        )
     return check("tailscale", title, "ok", f"Connected ({state}); Funnel is off.")
+
+
+def subnet_snat_on(prefs: str) -> bool:
+    """Whether `tailscale debug prefs` shows advertised routes with source NAT left on."""
+    try:
+        config = json.loads(prefs or "{}")
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(config, dict):
+        return False
+    return bool(config.get("AdvertiseRoutes")) and not config.get("NoSNAT", False)
 
 
 def funnel_on(serve_status: str) -> bool:

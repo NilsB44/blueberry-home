@@ -56,6 +56,13 @@ def test_funnel_detection():
     assert not pi.funnel_on("No serve config")
 
 
+def test_subnet_route_snat_detection():
+    assert pi.subnet_snat_on('{"AdvertiseRoutes": ["192.168.0.74/32"], "NoSNAT": false}')
+    assert not pi.subnet_snat_on('{"AdvertiseRoutes": ["192.168.0.74/32"], "NoSNAT": true}')
+    assert not pi.subnet_snat_on('{"AdvertiseRoutes": null, "NoSNAT": false}')
+    assert not pi.subnet_snat_on("")
+
+
 def test_image_ages():
     out = "hub-api:latest\t2026-09-01 10:00:00 +0000 UTC\nbad line\n"
     now = datetime(2026, 10, 16, tzinfo=UTC)
