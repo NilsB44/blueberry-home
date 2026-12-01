@@ -62,3 +62,11 @@ def test_only_for_the_owner(admin_client):
 
 def test_needs_a_person(client):
     assert client.get("/api/economy").status_code == 401
+
+
+def test_earned_round_trips_and_defaults_to_zero(admin_client):
+    assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 0, "honeygain": 0}
+    admin_client.put("/api/economy", json={"earned": {"earnapp": 3.5, "honeygain": 2.27}})
+    assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 3.5, "honeygain": 2.27}
+    negative = {"earned": {"earnapp": -1}}
+    assert admin_client.put("/api/economy", json=negative).status_code == 422

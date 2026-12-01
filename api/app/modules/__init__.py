@@ -79,6 +79,14 @@ MODULES: list[ModuleInfo] = [
         path="/plants",
     ),
     ModuleInfo(
+        id="costs",
+        name="Costs",
+        description="What the project has cost in SEK, against what the earn apps made.",
+        icon="🧾",
+        path="/costs",
+        owner_only=True,
+    ),
+    ModuleInfo(
         id="poker",
         name="Poker",
         description="Pre-flop equity, hand calculator and home-game settle-up.",
