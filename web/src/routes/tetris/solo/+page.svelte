@@ -1,12 +1,11 @@
 <script lang="ts">
+	import HighScores from '#lib/scores/HighScores.svelte';
 	import { api } from '#lib/api.ts';
+	import type { Board } from '#lib/scores/scores.ts';
 	import Tetris from '#lib/tetris/Tetris.svelte';
-
-	type Scores = { top: { name: string; score: number; mine: boolean }[]; best: number | null };
 
 	let seed = $state(newSeed());
 	let result = $state<{ score: number; lines: number; level: number } | null>(null);
-	let scores = $state<Scores | null>(null);
 	let previousBest = $state<number | null>(null);
 
 	function newSeed() {
@@ -14,18 +13,16 @@
 	}
 
 	$effect(() => {
-		api<Scores>('/tetris/scores').then((s) => (previousBest = s.best));
+		api<Board>('/scores/tetris').then((s) => (previousBest = s.best));
 	});
 
-	async function over(r: { score: number; lines: number; level: number }) {
+	function over(r: { score: number; lines: number; level: number }) {
 		result = r;
-		scores = await api<Scores>('/tetris/scores', { method: 'POST', json: r });
 	}
 
 	function again() {
-		previousBest = scores?.best ?? previousBest;
+		if (result && (previousBest === null || result.score > previousBest)) previousBest = result.score;
 		result = null;
-		scores = null;
 		seed = newSeed();
 	}
 </script>
@@ -45,10 +42,7 @@
 					{#if result.score > 0 && (previousBest === null || result.score > previousBest)}
 						<p class="record">🎉 Your new best!</p>
 					{/if}
-					{#if scores && scores.top.length}
-						{@const rank = scores.top.findIndex((s) => s.mine && s.score === result?.score)}
-						{#if rank >= 0}<p>#{rank + 1} on the household high scores</p>{/if}
-					{/if}
+					<HighScores board="tetris" {result} />
 					<div class="actions">
 						<button onclick={again}>Play again</button>
 						<a href="/tetris" class="muted">Back</a>
@@ -87,6 +81,9 @@
 	.summary {
 		text-align: center;
 		min-width: 240px;
+		max-width: min(360px, 100%);
+		max-height: 100%;
+		overflow-y: auto;
 	}
 	h2 {
 		margin: 0;

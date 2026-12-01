@@ -30,12 +30,13 @@ connects over Wi-Fi. Step-by-step, plus a tour of what to try: [docs/try-it-now.
   full ring (plus raw equity of all 169 hands against 1–9 opponents), an equity calculator for
   any hands and board (exact when possible, Monte Carlo otherwise, from a small Rust engine in
   `engines/poker`) that can also deal random opponents and run out a hand, a play-money pre-flop
-  practice game, and a home-game tracker: buy-ins, rebuys, final stacks, the fewest transfers to
+  practice game (rounds of 10, 20 or 50 hands scored on how often you matched the chart, or
+  endless play on a bankroll saved per person, each with a household top 10), and a home-game tracker: buy-ins, rebuys, final stacks, the fewest transfers to
   settle up, and lifetime results per player.
 - **Files:** a Shared space and a private My files space. Upload from the phone, download on
   the laptop, preview photos and videos, folders, rename, move and delete. See
   [docs/files.md](docs/files.md).
-- **Tetris:** solo with a household high-score table, or 2–4 players in a room on the Wi-Fi
+- **Tetris:** solo with a household top 10, or 2–4 players in a room on the Wi-Fi
   (create one, others join with its four-letter code). Everyone gets the same pieces; clearing
   two or more lines sends garbage to an opponent, last one standing wins. Some pieces carry a ✦
   star: clear its row to collect a power-up (bomb, slow-mo, long bar; in multiplayer also shield

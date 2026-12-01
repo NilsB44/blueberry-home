@@ -37,14 +37,16 @@ def init_db() -> None:
     from app.modules.home import models as home_models  # noqa: F401
     from app.modules.network import models as network_models  # noqa: F401
     from app.modules.poker import models as poker_models  # noqa: F401
+    from app.modules.scores import models as scores_models  # noqa: F401
+    from app.modules.scores.router import copy_tetris_scores
     from app.modules.security import models as security_models  # noqa: F401
-    from app.modules.tetris import models as tetris_models  # noqa: F401
     from app.modules.trading import models as trading_models  # noqa: F401
 
     engine = get_engine()
     SQLModel.metadata.create_all(engine)
     _add_new_columns(engine)
     _ensure_owner(engine)
+    copy_tetris_scores(engine)
 
 
 def _add_new_columns(engine) -> None:

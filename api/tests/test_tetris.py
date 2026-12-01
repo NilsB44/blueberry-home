@@ -53,19 +53,6 @@ def _recv_until(ws, kind):
             return msg
 
 
-def test_scores(client):
-    client.post("/api/auth/device")
-    assert client.get(f"{BASE}/scores").json() == {"top": [], "best": None}
-    client.post(f"{BASE}/scores", json={"score": 1200, "lines": 10, "level": 2})
-    body = client.post(f"{BASE}/scores", json={"score": 800, "lines": 6, "level": 1}).json()
-    assert [s["score"] for s in body["top"]] == [1200, 800]
-    assert body["best"] == 1200
-    assert body["top"][0]["mine"] is True
-    assert (
-        client.post(f"{BASE}/scores", json={"score": -1, "lines": 0, "level": 1}).status_code == 422
-    )
-
-
 def test_rooms_need_a_person(client):
     assert client.get(f"{BASE}/rooms").status_code == 401
     with pytest.raises(WebSocketDisconnect):
