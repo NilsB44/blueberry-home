@@ -138,9 +138,9 @@ scripts/update-hub.sh
 ```
 
 Pulls the latest code, rebuilds with fresh base images (picking up their security fixes) and
-restarts. `sudo scripts/install-auto-update.sh` runs it every night around 05:00 (see
-[pi-setup.md](pi-setup.md), step 10), so whatever is merged into `main` reaches the Pi within a
-day: that's why nothing lands on `main` without passing CI first. Raspberry Pi OS updates
+restarts. `sudo scripts/install-auto-update.sh` runs it every night around 05:00, and
+every 15 minutes in the daytime when `main` has moved (see [pi-setup.md](pi-setup.md), step 10),
+so whatever is merged into `main` reaches the Pi within minutes: that's why nothing lands on `main` without passing CI first. Raspberry Pi OS updates
 itself through unattended-upgrades.
 
 On GitHub, the code is kept clean before it ever reaches the Pi:

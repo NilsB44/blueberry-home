@@ -118,7 +118,7 @@ git clone https://github.com/NilsB44/blueberry-home.git ~/hub && cd ~/hub
 cp .env.example .env
 docker compose up -d
 sudo scripts/install-security-check.sh     # the Pi's weekly security check
-sudo scripts/install-auto-update.sh       # pull main and rebuild every night
+sudo scripts/install-auto-update.sh       # pull main and rebuild nightly, and every 15 min by day if main moved
 scripts/update-hub.sh                     # update now instead of waiting for the night
 ```
 
