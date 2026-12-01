@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     network_scan_path: Path = Path("./data/network-scan.json")
     # Written every 5 minutes by scripts/pi-earn-status.py on the Pi (bandwidth-sharing/).
     earn_status_path: Path = Path("./data/earn-status.json")
+    # A line per install, appended by scripts/update-hub.sh on the Pi.
+    deploy_log_path: Path = Path("./data/deploys.log")
     # Trading: the watcher reads prices from IG's API (keys from My Account on IG). Everything
     # else (how often, risk, alerts) is on the trading settings page. Off in tests.
     trading_watcher: bool = True

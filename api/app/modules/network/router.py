@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.auth.deps import AdminUser, CurrentUser, DbSession
+from app.config import get_settings
 from app.modules.network import health, monitor
 from app.modules.network.models import NetworkDevice, Outage, SpeedTest
 from app.modules.security.models import AccessAttempt
@@ -46,11 +47,25 @@ class ScanInfo(BaseModel):
     new_devices: int | None = None
 
 
+class Install(BaseModel):
+    at: datetime
+    commit: str
+    subject: str
+
+
+class Deploys(BaseModel):
+    # Distinct commits installed, and every install (the nightly rebuild counts as one).
+    versions: int
+    installs: int
+    recent: list[Install]
+
+
 class Overview(BaseModel):
     internet: Internet
     speed: SpeedOut | None
     health: health.Health
     scan: ScanInfo
+    deploys: Deploys
     # Admins only: refused visits this week, from the Security page's log.
     refused_7d: int | None = None
 
@@ -143,6 +158,27 @@ def _internet(db: Session, now: datetime) -> Internet:
     )
 
 
+def _deploys(recent: int = 20) -> Deploys:
+    """Reads the install log that scripts/update-hub.sh appends to, newest first."""
+    try:
+        lines = get_settings().deploy_log_path.read_text().splitlines()
+    except OSError:
+        lines = []
+    installs = []
+    for line in lines:
+        at, _, rest = line.partition(" ")
+        commit, _, subject = rest.partition(" ")
+        try:
+            installs.append(Install(at=datetime.fromisoformat(at), commit=commit, subject=subject))
+        except ValueError:
+            continue
+    return Deploys(
+        versions=len({i.commit for i in installs}),
+        installs=len(installs),
+        recent=installs[::-1][:recent],
+    )
+
+
 @router.get("/overview")
 def overview(user: CurrentUser, db: DbSession) -> Overview:
     now = datetime.now(UTC)
@@ -161,6 +197,7 @@ def overview(user: CurrentUser, db: DbSession) -> Overview:
             stale=scan_at is None or now - scan_at > SCAN_STALE_AFTER,
             online=sum(_online(d, scan_at, now) for d in devices),
         ),
+        deploys=_deploys(),
     )
     if user.is_admin:
         out.scan.new_devices = sum(not d.known for d in devices)

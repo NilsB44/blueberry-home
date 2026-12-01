@@ -298,6 +298,17 @@
 			{#if h.throttled_since_boot.length && !h.throttled_now.length}
 				<p class="muted small">Since it started: {h.throttled_since_boot.join(', ')}.</p>
 			{/if}
+			{#if overview.deploys.installs}
+				{@const d = overview.deploys}
+				<details>
+					<summary class="muted">Updates: {d.versions} {d.versions === 1 ? 'version' : 'versions'}, installed {d.installs} {d.installs === 1 ? 'time' : 'times'}</summary>
+					<ul class="small">
+						{#each d.recent as i (i.at)}
+							<li><span class="muted">{when(i.at)}</span> <code>{i.commit}</code> {i.subject}</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
 		</div>
 
 		<div class="card stack">
