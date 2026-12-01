@@ -130,6 +130,22 @@ def test_device_can_take_over_an_older_password_account(admin_client):
     assert admin_client.get("/api/auth/me").json()["username"] == "nils"
 
 
+def test_device_person_can_set_a_password_to_use_on_another_device(client):
+    owner = client.post("/api/auth/device").json()
+    assert owner["is_owner"] is True
+    assert client.patch("/api/auth/me", json={"password": "short"}).status_code == 422
+    resp = client.patch("/api/auth/me", json={"password": "a-long-password"})
+    assert resp.status_code == 200
+    assert resp.json()["has_password"] is True
+    client.cookies.clear()
+    client.post("/api/auth/device")  # the phone, a separate person until it logs in
+    resp = client.post(
+        "/api/auth/login", json={"username": owner["username"], "password": "a-long-password"}
+    )
+    assert resp.status_code == 200
+    assert client.get("/api/auth/me").json()["is_owner"] is True
+
+
 def test_outside_addresses_are_refused():
     for ip in ["8.8.8.8", "2001:4860:4860::8888", "testclient"]:
         with TestClient(app, client=(ip, 50000)) as outsider:

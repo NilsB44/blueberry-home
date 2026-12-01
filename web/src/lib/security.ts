@@ -65,6 +65,7 @@ export const EVENT_LABEL: Record<string, string> = {
 	'signed-out': 'Device signed out',
 	lockout: 'Logins paused',
 	owner: 'Owner changed',
+	password: 'Password set',
 	check: 'Check run'
 };
 
