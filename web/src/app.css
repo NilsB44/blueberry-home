@@ -1,64 +1,68 @@
 :root {
-	--bg: #f4f5f8;
+	--bg: #f5f4fc;
 	--surface: #ffffff;
-	--surface-2: #eceef4;
-	--border: #e1e4eb;
-	--text: #14161c;
-	--muted: #5d6574;
-	--accent: #4c5bd4;
+	--surface-2: #ecebf8;
+	--border: #dfddf0;
+	--text: #15162b;
+	--muted: #5d6080;
+	--accent: #5b45e0;
 	--accent-text: #ffffff;
-	--accent-soft: #e6e9ff;
-	--danger: #c62828;
-	--good: #2e7d32;
-	--good-bg: #e8f5e9;
+	--accent-soft: #e9e5ff;
+	--danger: #d0334f;
+	--good: #1f8a5a;
+	--good-bg: #e3f6ec;
 	--near: #a15c00;
-	--near-bg: #fff4e0;
-	--bad-bg: #fdecea;
-	--shadow: 0 1px 2px rgb(20 22 28 / 0.06), 0 4px 16px rgb(20 22 28 / 0.06);
-	--radius: 14px;
+	--near-bg: #fff3df;
+	--bad-bg: #fde8ec;
+	--glow: rgb(91 69 224 / 0.1);
+	--shadow: 0 1px 2px rgb(21 22 43 / 0.05), 0 6px 20px rgb(21 22 43 / 0.07);
+	--radius: 18px;
 	color-scheme: light;
 }
 
-/* Dark either because this device asked for it (the header toggle) or because the device is dark
+/* Blueberry: ink-navy surfaces, a blueberry-violet accent and leaf-green for good news.
+   Dark either because this device asked for it (the header toggle) or because the device is dark
    and nobody picked light. The two blocks hold the same values. */
 :root[data-theme='dark'] {
-	--bg: #0f1116;
-	--surface: #181b22;
-	--surface-2: #222630;
-	--border: #2a2f3a;
-	--text: #e8ebf2;
-	--muted: #98a1b2;
-	--accent: #8b96ff;
-	--accent-text: #0f1116;
-	--accent-soft: #252a4d;
-	--danger: #ef5350;
-	--good: #81c784;
-	--good-bg: #1b2e1d;
-	--near: #ffb74d;
-	--near-bg: #33270f;
-	--bad-bg: #3a1c1c;
-	--shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+	--bg: #0d1022;
+	--surface: #161a33;
+	--surface-2: #1f2444;
+	--border: #2a3054;
+	--text: #eef0fb;
+	--muted: #9aa1c4;
+	--accent: #9a88ff;
+	--accent-text: #0d1022;
+	--accent-soft: #2a2556;
+	--danger: #ff6b81;
+	--good: #5fd39a;
+	--good-bg: #12302a;
+	--near: #ffc266;
+	--near-bg: #33280f;
+	--bad-bg: #3a1a26;
+	--glow: rgb(154 136 255 / 0.16);
+	--shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.3);
 	color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme='light']) {
-		--bg: #0f1116;
-		--surface: #181b22;
-		--surface-2: #222630;
-		--border: #2a2f3a;
-		--text: #e8ebf2;
-		--muted: #98a1b2;
-		--accent: #8b96ff;
-		--accent-text: #0f1116;
-		--accent-soft: #252a4d;
-		--danger: #ef5350;
-		--good: #81c784;
-		--good-bg: #1b2e1d;
-		--near: #ffb74d;
-		--near-bg: #33270f;
-		--bad-bg: #3a1c1c;
-		--shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+		--bg: #0d1022;
+		--surface: #161a33;
+		--surface-2: #1f2444;
+		--border: #2a3054;
+		--text: #eef0fb;
+		--muted: #9aa1c4;
+		--accent: #9a88ff;
+		--accent-text: #0d1022;
+		--accent-soft: #2a2556;
+		--danger: #ff6b81;
+		--good: #5fd39a;
+		--good-bg: #12302a;
+		--near: #ffc266;
+		--near-bg: #33280f;
+		--bad-bg: #3a1a26;
+		--glow: rgb(154 136 255 / 0.16);
+		--shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.3);
 		color-scheme: dark;
 	}
 }
@@ -70,7 +74,8 @@
 body {
 	margin: 0;
 	min-height: 100dvh;
-	background: var(--bg);
+	/* A soft violet glow at the top, so the page isn't one flat colour. */
+	background: radial-gradient(120% 60% at 50% -10%, var(--glow), transparent 70%) no-repeat, var(--bg);
 	color: var(--text);
 	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	line-height: 1.5;
@@ -99,14 +104,14 @@ textarea {
 	width: 100%;
 	padding: 0.6rem 0.75rem;
 	border: 1px solid var(--border);
-	border-radius: 8px;
+	border-radius: 12px;
 	background: var(--surface);
 }
 
 button {
 	padding: 0.6rem 1rem;
 	border: 0;
-	border-radius: 8px;
+	border-radius: 12px;
 	background: var(--accent);
 	color: var(--accent-text);
 	font-weight: 600;

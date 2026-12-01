@@ -8,11 +8,13 @@
 		small = false
 	}: { app?: ModuleInfo; folder?: ModuleInfo[]; small?: boolean } = $props();
 
-	// A steady hue per app so every icon gets its own soft colour.
+	// A steady hue per app so every icon gets its own colour. Kept to the cool half of the wheel
+	// (teal through blue and violet to berry red), which suits the Blueberry theme and skips the
+	// muddy browns and olives that warm hues turn into on a dark background.
 	function hue(id: string) {
 		let h = 0;
 		for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-		return h;
+		return 170 + (h % 190);
 	}
 </script>
 
@@ -67,17 +69,17 @@
 	}
 	:global(:root[data-theme='dark']) .squircle:not(.folder),
 	:global(:root[data-theme='dark']) .mini {
-		background: linear-gradient(145deg, hsl(var(--h) 35% 26%), hsl(calc(var(--h) + 25) 40% 18%));
+		background: linear-gradient(145deg, hsl(var(--h) 55% 34%), hsl(calc(var(--h) + 30) 60% 20%));
 		box-shadow:
-			inset 0 0 0 1px rgb(255 255 255 / 0.06),
+			inset 0 1px 0 rgb(255 255 255 / 0.12),
 			0 2px 6px rgb(0 0 0 / 0.3);
 	}
 	@media (prefers-color-scheme: dark) {
 		:global(:root:not([data-theme='light'])) .squircle:not(.folder),
 		:global(:root:not([data-theme='light'])) .mini {
-			background: linear-gradient(145deg, hsl(var(--h) 35% 26%), hsl(calc(var(--h) + 25) 40% 18%));
+			background: linear-gradient(145deg, hsl(var(--h) 55% 34%), hsl(calc(var(--h) + 30) 60% 20%));
 			box-shadow:
-				inset 0 0 0 1px rgb(255 255 255 / 0.06),
+				inset 0 1px 0 rgb(255 255 255 / 0.12),
 				0 2px 6px rgb(0 0 0 / 0.3);
 		}
 	}
