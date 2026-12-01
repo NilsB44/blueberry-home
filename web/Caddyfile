@@ -1,10 +1,20 @@
-{
-	# Local network only: Caddy runs its own certificate authority.
-	# Install its root certificate on your devices once (see docs/pi-setup.md).
-	local_certs
+# Where the certificate comes from, picked with HUB_TLS:
+# - local (default): Caddy runs its own certificate authority. Install its root certificate on
+#   your devices once (see docs/pi-setup.md).
+# - cloudflare: a real Let's Encrypt certificate for a domain you own, proven over Cloudflare DNS,
+#   so every device trusts it with nothing to install (see docs/real-domain.md).
+(tls-local) {
+	tls internal
+}
+
+(tls-cloudflare) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
 }
 
 {$HUB_HOSTNAME:hub.home} {
+	import tls-{$HUB_TLS:local}
 	encode zstd gzip
 
 	header {

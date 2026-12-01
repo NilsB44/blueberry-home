@@ -221,6 +221,10 @@ Pick one:
 
 ## 7. Trust the local certificate
 
+Rather not install anything on each phone? Skip this step and follow
+[real-domain.md](real-domain.md) instead: a cheap domain gets the hub a certificate every
+device already trusts.
+
 Caddy creates its own certificate authority. Copy its root certificate off the Pi:
 
 ```bash
