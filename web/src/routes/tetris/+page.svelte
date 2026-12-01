@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import type { Board } from '#lib/scores/scores.ts';
+	import HighScores from '#lib/scores/HighScores.svelte';
 	import { POWERS } from '#lib/tetris/game.ts';
 
 	type Room = { code: string; host: string | null; players: string[]; started: boolean; full: boolean };
-	type Scores = { top: { name: string; score: number; lines: number; level: number; mine: boolean }[]; best: number | null };
 
 	let rooms = $state<Room[]>([]);
-	let scores = $state<Scores | null>(null);
+	let scores = $state<Board | null>(null);
 	let code = $state('');
 	let error = $state('');
 	let creating = $state(false);
@@ -19,7 +20,7 @@
 				.catch((e) => (error = e.message));
 		load();
 		const timer = setInterval(load, 3000);
-		api<Scores>('/tetris/scores').then((s) => (scores = s));
+		api<Board>('/scores/tetris').then((s) => (scores = s));
 		return () => clearInterval(timer);
 	});
 
@@ -95,18 +96,8 @@
 		{/each}
 	</ul>
 
-	{#if scores?.top.length}
-		<h2>High scores</h2>
-		<ol class="scores">
-			{#each scores.top as s, i (i)}
-				<li class:mine={s.mine}>
-					<span>{s.name}</span>
-					<span class="muted">{s.lines} lines · level {s.level}</span>
-					<strong>{s.score.toLocaleString()}</strong>
-				</li>
-			{/each}
-		</ol>
-	{/if}
+	<h2>High scores</h2>
+	<HighScores board="tetris" />
 </section>
 
 <style>
@@ -150,8 +141,7 @@
 		text-transform: uppercase;
 		letter-spacing: 0.15em;
 	}
-	ul,
-	ol {
+	ul {
 		list-style: none;
 		padding: 0;
 		margin: 0;
@@ -189,34 +179,5 @@
 	.icon {
 		width: 1.5rem;
 		text-align: center;
-	}
-	.scores {
-		display: grid;
-		gap: 0.25rem;
-		counter-reset: rank;
-	}
-	.scores li {
-		display: grid;
-		grid-template-columns: 1.5rem 1fr auto auto;
-		gap: 0.75rem;
-		padding: 0.4rem 0.6rem;
-		border-radius: 8px;
-		counter-increment: rank;
-	}
-	.scores li::before {
-		content: counter(rank);
-		color: var(--muted);
-	}
-	.scores li.mine {
-		background: var(--surface);
-		border: 1px solid var(--border);
-	}
-	@media (max-width: 480px) {
-		.scores li {
-			grid-template-columns: 1.5rem 1fr auto;
-		}
-		.scores li .muted {
-			display: none;
-		}
 	}
 </style>
