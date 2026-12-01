@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -323,6 +324,7 @@ def test_overview_lists_installs_from_the_deploy_log(admin_client):
         "versions": 0,
         "installs": 0,
         "recent": [],
+        "requested_at": None,
     }
     get_settings().deploy_log_path.write_text(
         "2026-12-01T05:10:00+01:00 abc1234 Add a Costs page\n"
@@ -335,3 +337,23 @@ def test_overview_lists_installs_from_the_deploy_log(admin_client):
     assert deploys["installs"] == 3
     assert [i["commit"] for i in deploys["recent"]] == ["def5678", "def5678", "abc1234"]
     assert deploys["recent"][-1]["subject"] == "Add a Costs page"
+
+
+def test_update_now_writes_the_request_file_once_per_window(admin_client):
+    request = get_settings().deploy_log_path.parent / "update-requested"
+    assert admin_client.get("/api/network/overview").json()["deploys"]["requested_at"] is None
+    r = admin_client.post("/api/network/update")
+    assert r.status_code == 202
+    assert r.json()["requested_at"] is not None
+    assert request.read_text().endswith("@nils\n")
+    assert admin_client.post("/api/network/update").status_code == 429
+    old = (datetime.now(UTC) - timedelta(minutes=11)).timestamp()
+    os.utime(request, (old, old))
+    assert admin_client.post("/api/network/update").status_code == 202
+
+
+def test_update_now_is_only_for_the_owner(admin_client):
+    admin_client.cookies.clear()
+    admin_client.post("/api/auth/device")
+    assert admin_client.post("/api/network/update").status_code == 403
+    assert not (get_settings().deploy_log_path.parent / "update-requested").exists()

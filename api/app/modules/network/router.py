@@ -1,11 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app.auth.deps import AdminUser, CurrentUser, DbSession
+from app.auth.deps import AdminUser, CurrentUser, DbSession, OwnerUser
 from app.config import get_settings
 from app.modules.network import health, monitor
 from app.modules.network.models import NetworkDevice, Outage, SpeedTest
@@ -15,6 +16,8 @@ router = APIRouter(prefix="/api/network", tags=["network"])
 
 # The Pi scans every 5 minutes; a device missing from the latest scan is offline.
 SCAN_STALE_AFTER = timedelta(minutes=20)
+# "Update now" can be pressed once per this long; an update takes a few minutes on the Pi.
+UPDATE_EVERY = timedelta(minutes=10)
 
 
 class Internet(BaseModel):
@@ -58,6 +61,8 @@ class Deploys(BaseModel):
     versions: int
     installs: int
     recent: list[Install]
+    # When the owner last pressed "Update now"; it's still running while no install is newer.
+    requested_at: datetime | None = None
 
 
 class Overview(BaseModel):
@@ -176,7 +181,21 @@ def _deploys(recent: int = 20) -> Deploys:
         versions=len({i.commit for i in installs}),
         installs=len(installs),
         recent=installs[::-1][:recent],
+        requested_at=_update_requested_at(),
     )
+
+
+def _update_request() -> Path:
+    # Watched on the Pi by hub-update.path (scripts/install-auto-update.sh), which runs
+    # scripts/update-hub.sh. Only the file's time matters, so the API needs no host access.
+    return get_settings().deploy_log_path.parent / "update-requested"
+
+
+def _update_requested_at() -> datetime | None:
+    try:
+        return datetime.fromtimestamp(_update_request().stat().st_mtime, UTC)
+    except OSError:
+        return None
 
 
 @router.get("/overview")
@@ -255,6 +274,17 @@ async def speedtest(_: AdminUser, db: DbSession) -> SpeedOut:
     finally:
         monitor.speedtest_running.release()
     return _speed_out(test)
+
+
+@router.post("/update", status_code=status.HTTP_202_ACCEPTED)
+def update_now(user: OwnerUser) -> Deploys:
+    at = _update_requested_at()
+    if at and datetime.now(UTC) - at < UPDATE_EVERY:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "An update was just asked for; try again later"
+        )
+    _update_request().write_text(f"{datetime.now(UTC).isoformat()} @{user.username}\n")
+    return _deploys()
 
 
 @router.get("/devices")

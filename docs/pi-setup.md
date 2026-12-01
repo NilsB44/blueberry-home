@@ -262,25 +262,26 @@ Optional: to share some bandwidth for small payouts (EarnApp and Honeygain), see
 ## 10. Updates: automatic every night
 
 Code changes don't happen on the Pi. Ask Claude in the Claude app (from anywhere): it makes
-them as pull requests on GitHub. Once one is merged, the Pi picks it up by itself within 15 minutes in the daytime
-(09:00-22:00), or overnight:
+them as pull requests on GitHub. Once one is merged, the Pi picks it up by itself overnight (around 05:00),
+or right away when you press **Update now** in the Pi card on the Network page (owner only):
 
 ```bash
 cd ~/hub
-sudo scripts/install-auto-update.sh      # nightly rebuild, plus a 15-minute check by day
+sudo scripts/install-auto-update.sh      # nightly rebuild, plus the Update now button
 ```
 
 It runs `scripts/update-hub.sh` as your user, not root: fast-forward only, then a rebuild with
 fresh base images, which is quick when nothing changed. Check what it did with
-`journalctl -u hub-update -u hub-update-check`, or at the bottom of the hub's home page, which shows the running
-version and its date (compare it with the latest commit on GitHub). Don't want to wait? Update by hand any time, from the
-laptop or the SSH app on your phone:
+`journalctl -u hub-update`, under Updates in the Pi card on the Network page, or at the bottom of the hub's home page, which shows the running
+version and its date (compare it with the latest commit on GitHub). The button never gives the hub any power over the
+Pi: it only writes `data/api/update-requested`, which a systemd path unit watches, and it works once per 10 minutes.
+Or update by hand, from the laptop or the SSH app on your phone:
 
 ```bash
 ssh hub ~/hub/scripts/update-hub.sh      # pull the latest main and rebuild now
 ```
 
-To switch both off: `sudo systemctl disable --now hub-update.timer hub-update-check.timer`.
+To switch both off: `sudo systemctl disable --now hub-update.timer hub-update.path`.
 
 ## 11. Working on the Pi with Claude
 
