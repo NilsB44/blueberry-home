@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
 # Pulls the latest version from GitHub and rebuilds the hub with fresh base images, so it
 # picks up both new features and upstream security fixes. Run from anywhere on the Pi.
-# With --if-changed it only fetches, and stops there when main hasn't moved (the daytime check).
+# Runs nightly, and when the owner presses "Update now" on the Network page (scripts/install-auto-update.sh).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-if [[ "${1:-}" == "--if-changed" ]]; then
-	git fetch --quiet
-	if [[ "$(git rev-parse HEAD)" == "$(git rev-parse '@{u}')" ]]; then
-		exit 0
-	fi
-fi
 git pull --ff-only
 # Shown at the bottom of the hub's home page: the commit and when this build was installed.
 export HUB_VERSION="$(git log -1 --format='%h') · $(TZ=Europe/Stockholm date '+%Y-%m-%d %H:%M')"

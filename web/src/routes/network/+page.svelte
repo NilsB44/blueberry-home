@@ -5,6 +5,7 @@
 		deviceName,
 		duration,
 		percent,
+		type Deploys,
 		type Device,
 		type History,
 		type Overview,
@@ -25,6 +26,16 @@
 	let showOffline = $state(false);
 
 	const admin = $derived(session.user?.is_admin ?? false);
+	const owner = $derived(session.user?.is_owner ?? false);
+	// Still updating while no install is newer than the owner's "Update now"; after half an hour
+	// it most likely failed, and the button comes back.
+	const updating = $derived.by(() => {
+		const d = overview?.deploys;
+		if (!d?.requested_at) return false;
+		const at = new Date(d.requested_at);
+		if (Date.now() - at.getTime() > 30 * 60_000) return false;
+		return !d.recent.length || new Date(d.recent[0].at) < at;
+	});
 
 	async function load() {
 		try {
@@ -55,6 +66,15 @@
 			error = (e as Error).message;
 		} finally {
 			testing = false;
+		}
+	}
+
+	async function updateNow() {
+		error = '';
+		try {
+			if (overview) overview.deploys = await api<Deploys>('/network/update', { method: 'POST' });
+		} catch (e) {
+			error = (e as Error).message;
 		}
 	}
 
@@ -215,6 +235,17 @@
 						{/each}
 					</ul>
 				</details>
+			{/if}
+			{#if owner}
+				{#if updating}
+					<p class="muted small">
+						Updating since {when(overview.deploys.requested_at!)}: pulling the latest version and rebuilding takes a few
+						minutes, and the hub restarts. It shows up under Updates when done. If it doesn't, see
+						<code>journalctl -u hub-update</code> on the Pi.
+					</p>
+				{:else}
+					<button onclick={updateNow}>Update now</button>
+				{/if}
 			{/if}
 		</div>
 
