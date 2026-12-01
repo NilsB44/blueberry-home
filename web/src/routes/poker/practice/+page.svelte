@@ -1,27 +1,31 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { api } from '#lib/api.ts';
 	import { money } from '#lib/poker/cards.ts';
 	import PlayingCard from '#lib/poker/PlayingCard.svelte';
 	import PokerNav from '#lib/poker/PokerNav.svelte';
 	import { deal, heroHand, OPEN, resolve, START, type Deal, type Outcome } from '#lib/poker/practice.ts';
 	import { GAMES, type GameType } from '#lib/poker/ranges.ts';
+	import HighScores from '#lib/scores/HighScores.svelte';
+	import type { Board, Entry } from '#lib/scores/scores.ts';
+	import { session } from '#lib/session.svelte.ts';
 
-	type Stats = { bankroll: number; hands: number; right: number; best: number };
-	const KEY = 'poker-practice';
-	const fresh = (): Stats => ({ bankroll: START, hands: 0, right: 0, best: START });
+	/** A round of 10, 20 or 50 hands scored on chart matches, or endless play on a saved bankroll. */
+	type Mode = 10 | 20 | 50 | 'endless';
+	const MODES: Mode[] = [10, 20, 50, 'endless'];
+	const ENDLESS = 'poker-endless';
+	const boardOf = (m: Mode) => (m === 'endless' ? ENDLESS : `poker-${m}`);
+	const modeLabel = (m: Mode) => (m === 'endless' ? 'Endless' : `${m} hands`);
 
-	function loadStats(): Stats {
-		try {
-			return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
-		} catch {
-			return fresh();
-		}
-	}
-
-	let stats = $state<Stats>(loadStats());
 	let gameType = $state<GameType>('6max');
+	let mode = $state<Mode>(10);
+	let phase = $state<'menu' | 'play' | 'done'>('menu');
 	let hand = $state<Deal | null>(null);
 	let outcome = $state<Outcome | null>(null);
+	let hands = $state(0);
+	let right = $state(0);
+	let net = $state(0);
+	let bankroll = $state<number | null>(null);
 
 	$effect(() => {
 		const g = page.url.searchParams.get('game');
@@ -29,18 +33,36 @@
 	});
 
 	$effect(() => {
-		try {
-			localStorage.setItem(KEY, JSON.stringify(stats));
-		} catch {
-			// Private mode: the session still works, it just won't be remembered.
-		}
+		api<Board>(`/scores/${ENDLESS}`).then((b) => (bankroll = b.best ?? START));
 	});
 
-	const busted = $derived(stats.bankroll < OPEN);
 	const usd = (cents: number) => money(cents, 'USD');
 	const signed = (cents: number) => (cents > 0 ? '+' : cents < 0 ? '−' : '') + usd(Math.abs(cents));
+	const endless = $derived(mode === 'endless');
+
+	function saveBankroll(cents: number) {
+		bankroll = cents;
+		const name = (session.user?.display_name ?? 'Player').slice(0, 30);
+		api(`/scores/${ENDLESS}`, { method: 'POST', json: { name, score: cents } }).catch(() => {});
+	}
+
+	function start(m: Mode) {
+		mode = m;
+		hands = right = net = 0;
+		if (m === 'endless' && (bankroll ?? START) < OPEN) saveBankroll(START);
+		phase = 'play';
+		next();
+	}
 
 	function next() {
+		if (!endless && hands >= (mode as number)) {
+			phase = 'done';
+			return;
+		}
+		if (endless && (bankroll ?? START) < OPEN) {
+			phase = 'done';
+			return;
+		}
 		outcome = null;
 		hand = deal(gameType);
 	}
@@ -49,58 +71,84 @@
 		if (!hand || outcome) return;
 		const o = resolve(hand, action);
 		outcome = o;
-		stats.hands += 1;
-		if ((action === 'raise') === o.shouldRaise) stats.right += 1;
-		stats.bankroll += o.net;
-		stats.best = Math.max(stats.best, stats.bankroll);
+		hands += 1;
+		if ((action === 'raise') === o.shouldRaise) right += 1;
+		net += o.net;
+		if (endless) saveBankroll((bankroll ?? START) + o.net);
 	}
-
-	function setGame(g: GameType) {
-		gameType = g;
-		next();
-	}
-
-	function restart() {
-		stats = fresh();
-		next();
-	}
-
-	$effect(() => {
-		if (!hand) next();
-	});
 
 	const seats = $derived(hand ? GAMES[hand.game].seats : []);
 	const heroAt = $derived(hand ? seats.indexOf(hand.spot.id) : -1);
 	const name = $derived(hand ? heroHand(hand) : '');
-	const accuracy = $derived(stats.hands ? Math.round((stats.right / stats.hands) * 100) : 0);
+	const roundDetail = (e: Entry) => signed(e.tiebreak);
+	const endlessFormat = (e: Entry) => usd(e.score);
 </script>
 
 <section>
 	<PokerNav />
-	<h1>Pre-flop practice</h1>
-	<p class="muted">
-		Play money. Everyone before you folded: raise to {usd(OPEN)} or fold. Blinds are $0.50/$1. Anyone who calls checks it
-		down to the river, so only your pre-flop choice counts.
-	</p>
+	{#if phase === 'menu'}
+		<h1>Pre-flop practice</h1>
+		<p class="muted">
+			Everyone before you folded: raise to {usd(OPEN)} or fold. Blinds are $0.50/$1. Anyone who calls checks it down to the
+			river, so only your pre-flop choice counts. A round scores how often you matched the chart, with ties going to the
+			most money won. Endless keeps your bankroll between visits.
+		</p>
 
-	<div class="chips">
-		{#each Object.entries(GAMES) as [id, g]}
-			<button class:on={gameType === id} class="ghost" onclick={() => setGame(id as GameType)}>{g.label}</button>
-		{/each}
-	</div>
+		<div class="chips">
+			{#each Object.entries(GAMES) as [id, g]}
+				<button class:on={gameType === id} class="ghost" onclick={() => (gameType = id as GameType)}>{g.label}</button>
+			{/each}
+		</div>
 
-	<div class="stats">
-		<div><span class="muted small">Bankroll</span><strong class:up={stats.bankroll > START} class:down={stats.bankroll < START}>{usd(stats.bankroll)}</strong></div>
-		<div><span class="muted small">Hands</span><strong>{stats.hands}</strong></div>
-		<div><span class="muted small">Matched the chart</span><strong>{stats.hands ? `${accuracy}%` : '–'}</strong></div>
-	</div>
+		<div class="modes">
+			{#each MODES as m}
+				<button onclick={() => start(m)}>
+					{modeLabel(m)}
+					{#if m === 'endless' && bankroll !== null}<span class="small">{usd(bankroll)}</span>{/if}
+				</button>
+			{/each}
+		</div>
 
-	{#if busted}
-		<div class="card">
-			<p>You're out of chips. Your best was {usd(stats.best)} after {stats.hands} hands.</p>
-			<button onclick={restart}>Start again with {usd(START)}</button>
+		<h2>High scores</h2>
+		<div class="chips">
+			{#each MODES as m}
+				<button class:on={mode === m} class="ghost" onclick={() => (mode = m)}>{modeLabel(m)}</button>
+			{/each}
+		</div>
+		{#key mode}
+			{#if endless}
+				<HighScores board={ENDLESS} format={endlessFormat} />
+			{:else}
+				<HighScores board={boardOf(mode)} detail={roundDetail} />
+			{/if}
+		{/key}
+	{:else if phase === 'done'}
+		<div class="card summary">
+			{#if endless}
+				<h2>Out of chips</h2>
+				<p>{hands} hands this session, {right} matched the chart. Your bankroll starts again at {usd(START)}.</p>
+			{:else}
+				<h2>Round over</h2>
+				<p class="big">{right}/{mode}</p>
+				<p>
+					matched the chart ·
+					<strong class:up={net > 0} class:down={net < 0}>{signed(net)}</strong>
+				</p>
+				<HighScores board={boardOf(mode)} result={{ score: right, tiebreak: net }} detail={roundDetail} />
+			{/if}
+			<div class="actions">
+				<button class="ghost" onclick={() => (phase = 'menu')}>Menu</button>
+				<button onclick={() => start(mode)}>Play again</button>
+			</div>
 		</div>
 	{:else if hand}
+		<div class="status">
+			<span>{endless ? `Hand ${hands + (outcome ? 0 : 1)}` : `Hand ${hands + (outcome ? 0 : 1)}/${mode}`}</span>
+			<span>✓ {right}</span>
+			<strong class:up={net > 0} class:down={net < 0}>{endless ? usd(bankroll ?? START) : signed(net)}</strong>
+			<button class="link" onclick={() => (phase = 'menu')}>Quit</button>
+		</div>
+
 		<div class="table">
 			{#each seats as pos, i}
 				{@const opp = outcome?.opponents.find((o) => o.pos === pos)}
@@ -109,9 +157,9 @@
 					{#if i === heroAt}
 						<span class="muted small">you</span>
 					{:else if i < heroAt}
-						<span class="muted small">folded</span>
+						<span class="muted small">fold</span>
 					{:else if opp}
-						<span class="small">{opp.called ? 'calls' : 'folds'}</span>
+						<span class="small">{opp.called ? 'call' : 'fold'}</span>
 					{:else}
 						<span class="muted small">{pos === 'BB' ? '$1' : pos === 'SB' || (hand.game === 'hu' && pos === 'BTN') ? '$0.50' : '…'}</span>
 					{/if}
@@ -122,41 +170,31 @@
 		<div class="card spot">
 			<div class="hole">
 				{#each hand.hands[hand.spot.id] as c}<PlayingCard card={c} />{/each}
+				<p>You're on the <strong>{hand.spot.id}</strong> with <strong>{name}</strong>.</p>
 			</div>
-			<p>You're on the <strong>{hand.spot.id}</strong> with <strong>{name}</strong>. {hand.spot.note}</p>
+
 			{#if !outcome}
 				<div class="actions">
 					<button class="ghost" onclick={() => act('fold')}>Fold</button>
 					<button onclick={() => act('raise')}>Raise to {usd(OPEN)}</button>
 				</div>
-			{/if}
-		</div>
-
-		{#if outcome}
-			{@const right = (outcome.action === 'raise') === outcome.shouldRaise}
-			<div class="card verdict" class:right class:wrong={!right}>
-				<p>
-					<strong>{right ? '✓' : '✗'}</strong>
-					The {GAMES[hand.game].label} {hand.spot.id} chart <strong>{outcome.shouldRaise ? 'raises' : 'folds'}</strong> {name}.
-					<a href={`/poker?game=${hand.game}&pos=${hand.spot.id}`}>See the chart</a>
+			{:else}
+				{@const ok = (outcome.action === 'raise') === outcome.shouldRaise}
+				<p class="verdict" class:right={ok} class:wrong={!ok}>
+					<strong>{ok ? '✓' : '✗'}</strong>
+					The chart <strong>{outcome.shouldRaise ? 'raises' : 'folds'}</strong> {name} here.
+					<a href={`/poker?game=${hand.game}&pos=${hand.spot.id}`}>Chart</a>
 				</p>
-			</div>
 
-			<div class="card result">
 				{#if outcome.action === 'fold'}
 					<p>You folded{outcome.net ? `, losing your ${usd(-outcome.net)} blind` : ''}.</p>
 				{:else if !outcome.board.length}
-					<p>Everyone folded. You win the blinds: <strong>{signed(outcome.net)}</strong>.</p>
+					<p>Everyone folded. You win the blinds: <strong class="up">{signed(outcome.net)}</strong>.</p>
 				{:else}
 					<div class="board">
 						{#each outcome.board as c}<PlayingCard card={c} small />{/each}
 					</div>
 					<ul class="showdown">
-						<li class:won={outcome.heroWon}>
-							<span class="who">You</span>
-							<span class="cards">{#each hand.hands[hand.spot.id] as c}<PlayingCard card={c} small />{/each}</span>
-							<span class="small">{outcome.heroCategory}</span>
-						</li>
 						{#each outcome.opponents.filter((o) => o.called) as o}
 							<li class:won={o.won}>
 								<span class="who">{o.pos}</span>
@@ -166,32 +204,16 @@
 						{/each}
 					</ul>
 					<p>
-						Pot {usd(outcome.pot)}.
-						{outcome.split ? 'You split it' : outcome.heroWon ? 'You win' : 'You lose'}:
-						<strong class:up={outcome.net > 0} class:down={outcome.net < 0}>{signed(outcome.net)}</strong>.
+						{outcome.split ? 'You split' : outcome.heroWon ? 'You win' : 'You lose'} with {outcome.heroCategory?.toLowerCase()}:
+						<strong class:up={outcome.net > 0} class:down={outcome.net < 0}>{signed(outcome.net)}</strong>
 					</p>
 				{/if}
-				{#if outcome.opponents.some((o) => !o.called)}
-					<details>
-						<summary class="muted small">What the folders had</summary>
-						<ul class="showdown">
-							{#each outcome.opponents.filter((o) => !o.called) as o}
-								<li>
-									<span class="who">{o.pos}</span>
-									<span class="cards">{#each o.cards as c}<PlayingCard card={c} small />{/each}</span>
-								</li>
-							{/each}
-						</ul>
-					</details>
-				{/if}
-				<button onclick={next}>Next hand</button>
-			</div>
-		{/if}
+				<button class="next" onclick={next}>
+					{!endless && hands >= (mode as number) ? 'See your score' : 'Next hand'}
+				</button>
+			{/if}
+		</div>
 	{/if}
-
-	<p class="muted small">
-		Your bankroll stays on this device. <button class="link" onclick={restart}>Reset to {usd(START)}</button>
-	</p>
 </section>
 
 <style>
@@ -199,6 +221,10 @@
 		padding: 1rem 16px 2rem;
 		max-width: 640px;
 		margin: 0 auto;
+	}
+	h2 {
+		font-size: 1.1rem;
+		margin: 1.5rem 0 0.5rem;
 	}
 	.chips {
 		display: flex;
@@ -214,30 +240,38 @@
 		color: var(--accent-text);
 		border-color: var(--accent);
 	}
-	.stats {
+	.modes {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
-		margin-bottom: 0.75rem;
 	}
-	.stats div {
+	.modes button {
 		display: grid;
+		padding: 0.8rem;
+		font-size: 1.05rem;
 	}
-	.stats strong {
-		font-size: 1.2rem;
+	.status {
+		display: flex;
+		gap: 1rem;
+		align-items: baseline;
+		margin-bottom: 0.5rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.status .link {
+		margin-left: auto;
 	}
 	.table {
 		display: flex;
-		gap: 0.3rem;
+		gap: 0.25rem;
 		flex-wrap: wrap;
 		margin-bottom: 0.5rem;
 	}
 	.seat {
 		display: grid;
 		justify-items: center;
-		min-width: 3.4rem;
-		padding: 0.3rem 0.4rem;
+		flex: 1;
+		min-width: 2.8rem;
+		padding: 0.2rem 0.25rem;
 		border: 1px solid var(--border);
 		border-radius: 8px;
 		background: var(--surface);
@@ -252,24 +286,36 @@
 		font-weight: 700;
 		font-size: 0.85rem;
 	}
-	.spot,
-	.verdict,
-	.result {
-		margin-bottom: 0.75rem;
+	.spot {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.spot p {
+		margin: 0;
 	}
 	.hole,
 	.board,
 	.cards {
 		display: flex;
 		gap: 0.3rem;
+		align-items: center;
+	}
+	.hole p {
+		margin-left: 0.4rem;
 	}
 	.actions {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
 	}
-	.verdict p {
-		margin: 0;
+	.actions button,
+	.next {
+		padding: 0.9rem;
+	}
+	.verdict {
+		padding: 0.4rem 0.6rem;
+		border-radius: 8px;
+		border: 1px solid;
 	}
 	.verdict.right {
 		background: var(--good-bg);
@@ -282,14 +328,15 @@
 	.showdown {
 		list-style: none;
 		padding: 0;
+		margin: 0;
 		display: grid;
-		gap: 0.35rem;
+		gap: 0.15rem;
 	}
 	.showdown li {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding: 0.2rem 0.4rem;
+		padding: 0.15rem 0.4rem;
 		border-radius: 6px;
 	}
 	.showdown li.won {
@@ -297,7 +344,23 @@
 	}
 	.who {
 		font-weight: 700;
-		width: 3.2rem;
+		width: 2.8rem;
+	}
+	.summary {
+		display: grid;
+		gap: 0.5rem;
+		text-align: center;
+	}
+	.summary h2,
+	.summary p {
+		margin: 0;
+	}
+	.big {
+		font-size: 2.5rem;
+		font-weight: 800;
+	}
+	.summary .actions {
+		margin-top: 0.5rem;
 	}
 	.small {
 		font-size: 0.85rem;
