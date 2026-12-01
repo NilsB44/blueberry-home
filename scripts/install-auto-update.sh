@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Installs the nightly auto-update as a systemd timer (around 05:00, after Sunday's checks). It
-# runs scripts/update-hub.sh as the owner of the hub folder, not root, and logs to the journal:
-#   journalctl -u hub-update        # what the last runs did
+# Installs two systemd timers that run scripts/update-hub.sh as the owner of the hub folder, not root:
+#   hub-update        every night around 05:00: pull main and rebuild with fresh base images
+#   hub-update-check  every 15 minutes, 09:00-22:00 Stockholm time: rebuild only if main moved
+# Both log to the journal:  journalctl -u hub-update -u hub-update-check
 # Run once from the hub folder:  sudo scripts/install-auto-update.sh
-# To turn it off again:          sudo systemctl disable --now hub-update.timer
+# To turn them off again:        sudo systemctl disable --now hub-update.timer hub-update-check.timer
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -43,7 +44,33 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+cat >/etc/systemd/system/hub-update-check.service <<UNIT
+[Unit]
+Description=Blueberry Home: rebuild if main has new commits
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=$OWNER
+ExecStart=$HUB_DIR/scripts/update-hub.sh --if-changed
+NoNewPrivileges=true
+PrivateTmp=true
+UNIT
+
+cat >/etc/systemd/system/hub-update-check.timer <<UNIT
+[Unit]
+Description=Blueberry Home: check for new commits every 15 minutes in the daytime
+
+[Timer]
+OnCalendar=*-*-* 09..21:00/15:00 Europe/Stockholm
+OnCalendar=*-*-* 22:00:00 Europe/Stockholm
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
-systemctl enable --now hub-update.timer
-echo "Installed. Runs as $OWNER; see what it did with: journalctl -u hub-update"
-systemctl list-timers hub-update.timer --no-pager
+systemctl enable --now hub-update.timer hub-update-check.timer
+echo "Installed. Runs as $OWNER; see what it did with: journalctl -u hub-update -u hub-update-check"
+systemctl list-timers 'hub-update*' --no-pager

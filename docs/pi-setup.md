@@ -262,24 +262,25 @@ Optional: to share some bandwidth for small payouts (EarnApp and Honeygain), see
 ## 10. Updates: automatic every night
 
 Code changes don't happen on the Pi. Ask Claude in the Claude app (from anywhere): it makes
-them as pull requests on GitHub. Once one is merged, the Pi picks it up by itself overnight:
+them as pull requests on GitHub. Once one is merged, the Pi picks it up by itself within 15 minutes in the daytime
+(09:00-22:00), or overnight:
 
 ```bash
 cd ~/hub
-sudo scripts/install-auto-update.sh      # pull main and rebuild every night around 05:00
+sudo scripts/install-auto-update.sh      # nightly rebuild, plus a 15-minute check by day
 ```
 
 It runs `scripts/update-hub.sh` as your user, not root: fast-forward only, then a rebuild with
 fresh base images, which is quick when nothing changed. Check what it did with
-`journalctl -u hub-update`, or at the bottom of the hub's home page, which shows the running
-version and its date (compare it with the latest commit on GitHub). Don't want to wait for the night? Update by hand any time, from the
+`journalctl -u hub-update -u hub-update-check`, or at the bottom of the hub's home page, which shows the running
+version and its date (compare it with the latest commit on GitHub). Don't want to wait? Update by hand any time, from the
 laptop or the SSH app on your phone:
 
 ```bash
 ssh hub ~/hub/scripts/update-hub.sh      # pull the latest main and rebuild now
 ```
 
-To switch the nightly run off: `sudo systemctl disable --now hub-update.timer`.
+To switch both off: `sudo systemctl disable --now hub-update.timer hub-update-check.timer`.
 
 ## 11. Working on the Pi with Claude
 
