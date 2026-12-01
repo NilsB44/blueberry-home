@@ -1,5 +1,5 @@
-"""The owner's economy: accounts and loans, subscriptions, and a wishlist checked against
-purchase rules.
+"""The owner's economy: accounts and loans, subscriptions, a wishlist checked against
+purchase rules, and what the earn apps have made (shown on the costs page).
 
 Like the home-screen layout, the web app owns the meaning (net worth, totals, which rules pass);
 the API only checks the shape and size and stores it.
@@ -67,11 +67,20 @@ class WishItem(BaseModel):
     )
 
 
+class Earned(BaseModel):
+    """What the earn apps have paid out in all, in USD, typed in from their dashboards."""
+
+    earnapp: Positive = 0
+    honeygain: Positive = 0
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
     rules: Rules = Field(default_factory=Rules)
     wishlist: list[WishItem] = Field(default_factory=list, max_length=100)
+    # For the costs page.
+    earned: Earned = Field(default_factory=Earned)
 
 
 @router.get("")

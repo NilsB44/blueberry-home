@@ -16,7 +16,15 @@ export type Rules = {
 	max_cost_per_use: number;
 };
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
-export type Economy = { accounts: Account[]; subscriptions: Subscription[]; rules: Rules; wishlist: WishItem[] };
+// earned: what the earn apps have paid in all, in USD, for the costs page.
+export type Earned = { earnapp: number; honeygain: number };
+export type Economy = {
+	accounts: Account[];
+	subscriptions: Subscription[];
+	rules: Rules;
+	wishlist: WishItem[];
+	earned: Earned;
+};
 
 export const KINDS: { id: AccountKind; label: string }[] = [
 	{ id: 'cash', label: 'Cash & savings' },
