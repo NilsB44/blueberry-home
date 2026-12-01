@@ -76,6 +76,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose build
+      - name: Both certificate modes give Caddy a valid config
+        run: |
+          docker compose run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile
+          docker compose run --rm --no-deps -e HUB_TLS=cloudflare -e HUB_HOSTNAME=hub.example.com \
+            -e CLOUDFLARE_API_TOKEN=0123456789abcdefghij0123456789abcdefghij \
+            web caddy validate --config /etc/caddy/Caddyfile
 
   dependabot:
     # Dependabot's patch and minor updates (security fixes included) merge themselves once
