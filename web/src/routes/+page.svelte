@@ -334,7 +334,31 @@
 
 <section class:editing>
 	<div class="intro">
-		<h1>{greeting}</h1>
+		<div class="title-row">
+			<h1>{greeting}</h1>
+			{#if alert || newDevices}
+				<!-- Small badges rather than banners: tap one to see the details. -->
+				<div class="badges">
+					{#if alert}
+						{@const what = `the security check flagged ${alert.n} ${alert.n === 1 ? 'thing' : 'things'}`}
+						<a
+							class="badge {alert.status}"
+							href="/security"
+							title="{STATUS_LABEL[alert.status]}: {what}"
+							aria-label="{STATUS_LABEL[alert.status]}: {what}"
+						>
+							<span aria-hidden="true">🔒</span><span class="count" aria-hidden="true">{alert.n}</span>
+						</a>
+					{/if}
+					{#if newDevices}
+						{@const what = `${newDevices} new device${newDevices === 1 ? '' : 's'} joined the Wi-Fi`}
+						<a class="badge warn" href="/network" title={what} aria-label={what}>
+							<span aria-hidden="true">📶</span><span class="count" aria-hidden="true">{newDevices}</span>
+						</a>
+					{/if}
+				</div>
+			{/if}
+		</div>
 		<p class="muted hint">
 			{#if editing}
 				Drag to move. Drop an app on a folder to put it inside, or on another app to make a new folder.
@@ -345,19 +369,6 @@
 	</div>
 
 	{#if error}<p class="error">{error}</p>{/if}
-	{#if alert}
-		<a class="card alert {alert.status}" href="/security">
-			🔒 {STATUS_LABEL[alert.status]}: the security check flagged {alert.n}
-			{alert.n === 1 ? 'thing' : 'things'}.
-		</a>
-	{/if}
-	{#if newDevices}
-		<a class="card alert warn" href="/network">
-			📶 {newDevices} new device{newDevices === 1 ? '' : 's'} joined the Wi-Fi. Check you recognise
-			{newDevices === 1 ? 'it' : 'them'}.
-		</a>
-	{/if}
-
 	<div class="grid" role="list">
 		{#each layout.items as item, i (`${item.type}:${item.id}`)}
 			{@const isDragged = drag?.kind === item.type && drag.id === item.id}
@@ -544,22 +555,38 @@
 	.small {
 		font-size: 0.85rem;
 	}
-	.alert {
-		display: block;
-		margin-bottom: 1.5rem;
-		text-decoration: none;
-		padding: 0.75rem 1rem;
-		box-shadow: none;
+	.title-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
 	}
-	.alert.warn {
+	.title-row h1 {
+		flex: 1;
+		min-width: 0;
+	}
+	.badges {
+		display: flex;
+		gap: 0.4rem;
+		flex: none;
+	}
+	.badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		height: 2.25rem;
+		padding: 0 0.7rem;
+		border-radius: 999px;
+		font-size: 0.95rem;
+		font-weight: 700;
+		text-decoration: none;
+	}
+	.badge.warn {
 		background: var(--near-bg);
 		color: var(--near);
-		border-color: transparent;
 	}
-	.alert.fail {
+	.badge.fail {
 		background: var(--bad-bg);
 		color: var(--danger);
-		border-color: transparent;
 	}
 
 	/* --- home grid --- */
