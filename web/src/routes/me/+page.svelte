@@ -14,6 +14,20 @@
 	let error = $state('');
 	let saved = $state(false);
 	let busy = $state(false);
+	let password = $state('');
+	let passwordMsg = $state('');
+
+	async function setPassword(e: SubmitEvent) {
+		e.preventDefault();
+		passwordMsg = '';
+		try {
+			session.user = await api<User>('/auth/me', { method: 'PATCH', json: { password } });
+			password = '';
+			passwordMsg = `Saved. On your other device, open /login and sign in as @${session.user.username}.`;
+		} catch (err) {
+			passwordMsg = (err as Error).message;
+		}
+	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
@@ -57,6 +71,26 @@
 		{#if error}<p class="error">{error}</p>{/if}
 		{#if saved}<p>Saved.</p>{/if}
 		<button disabled={busy}>Save</button>
+	</form>
+	<form class="card" onsubmit={setPassword}>
+		<h2>Your other devices</h2>
+		<p class="muted">
+			To be you on another phone or computer, set a password here and sign in there at
+			<a href="/login">/login</a>. This device won't ask for it.
+		</p>
+		<label>
+			{session.user?.has_password ? 'New password' : 'Password'}
+			<input
+				type="password"
+				bind:value={password}
+				required
+				minlength="10"
+				maxlength="256"
+				autocomplete="new-password"
+			/>
+		</label>
+		{#if passwordMsg}<p>{passwordMsg}</p>{/if}
+		<button>Save password</button>
 	</form>
 	<div class="card">
 		<h2>Look</h2>

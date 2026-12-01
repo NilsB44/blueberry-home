@@ -38,6 +38,8 @@ class Rename(BaseModel):
         default=None, min_length=3, max_length=32, pattern=USERNAME_PATTERN
     )
     display_name: str | None = Field(default=None, min_length=1, max_length=64)
+    # Lets this person sign in on another of their devices at /login.
+    password: str | None = Field(default=None, min_length=10, max_length=256)
 
 
 class UserOut(BaseModel):
@@ -192,9 +194,13 @@ def rename_me(body: Rename, user: CurrentUser, db: DbSession) -> UserOut:
         user.username = body.username
     if body.display_name is not None:
         user.display_name = body.display_name.strip() or user.display_name
+    if body.password is not None:
+        user.password_hash = hash_password(body.password)
     db.add(user)
     db.commit()
     db.refresh(user)
+    if body.password is not None:
+        log_event(db, "password", f"@{user.username} set a password for their other devices")
     return _out(user)
 
 
