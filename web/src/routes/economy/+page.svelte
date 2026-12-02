@@ -21,13 +21,17 @@
 		sek,
 		span,
 		subscriptionsPerMonth,
+		syncAccounts,
 		totalOf,
+		valueHistory,
+		valueOf,
 		type Economy,
-		type Goal
+		type Goal,
+		type Prices
 	} from '#lib/economy.ts';
 	import { session } from '#lib/session.svelte.ts';
 
-	const TABS = ['Overview', 'Goals', 'What if', 'Subscriptions', 'Purchases'] as const;
+	const TABS = ['Overview', 'Holdings', 'Goals', 'What if', 'Subscriptions', 'Purchases'] as const;
 	let tab = $state<(typeof TABS)[number]>('Overview');
 	let e = $state<Economy | null>(null);
 	let error = $state('');
@@ -36,6 +40,14 @@
 	// The goal shown in full, and the What if tab's numbers, which are never saved.
 	let goal = $state<number | null>(null);
 	let w = $state({ extra: 0, return_pct: 7, dividend_pct: 3 });
+	// The holdings' daily prices from IG, and the market search for a holding's field.
+	type PriceHistory = { prices: Prices; ig_configured: boolean; error: string };
+	type Market = { epic: string; name: string; type: string };
+	let ph = $state<PriceHistory>({ prices: {}, ig_configured: true, error: '' });
+	let busy = $state(false);
+	let finding = $state<{ i: number; field: 'epic' | 'fx_epic' } | null>(null);
+	let term = $state('');
+	let found = $state<Market[]>([]);
 
 	$effect(() => {
 		if (session.user?.is_owner)
@@ -50,9 +62,41 @@
 							(g.accounts = pick(g, r.accounts).map((a) => a.name)), (g.kind = 'net_worth');
 					w = { extra: 0, ...r.growth };
 					e = r;
+					return loadPrices(api<PriceHistory>('/economy/prices'));
 				})
 				.catch((err) => (error = err.message));
 	});
+
+	// Accounts that holdings name take their value, which the save below then keeps.
+	async function loadPrices(request: Promise<PriceHistory>) {
+		ph = await request;
+		if (e && syncAccounts(e, ph.prices)) record(e);
+	}
+
+	async function run(f: () => Promise<unknown>) {
+		busy = true;
+		try {
+			await f();
+			error = '';
+		} catch (err) {
+			error = (err as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	// Saved first, so the check prices the holdings as they are on screen.
+	const checkPrices = () =>
+		run(async () => {
+			await api('/economy', { method: 'PUT', json: e });
+			await loadPrices(api<PriceHistory>('/economy/prices/check', { method: 'POST' }));
+		});
+
+	const search = () =>
+		run(async () => {
+			found = await api<Market[]>(`/trading/markets?q=${encodeURIComponent(term)}`);
+			if (!found.length) error = 'IG found nothing by that name.';
+		});
 
 	// Save a moment after the last change, so typing doesn't send a request per key.
 	let last = '';
@@ -215,6 +259,105 @@
 				<button type="button" class="ghost" onclick={() => e!.accounts.push({ name: 'Account', kind: 'cash', balance: 0 })}>
 					Add an account or loan
 				</button>
+			</div>
+		{:else if tab === 'Holdings'}
+			{@const values = e.holdings.map((h) => valueOf(h, ph.prices))}
+			{@const value = values.reduce((s: number, v) => s + (v ?? 0), 0)}
+			{@const cost = e.holdings.reduce((s, h) => s + h.cost, 0)}
+			{@const hist = valueHistory(e.holdings, ph.prices)}
+			{@const hc = chart(hist.map((x) => x.value), cost, Math.max(1, hist.length - 1))}
+			<div class="card stack">
+				<p class="muted small">Holdings</p>
+				<p class="big">{sek(value)}</p>
+				{#if cost > 0}
+					<p class={value >= cost ? 'ok' : 'no'}>
+						{value >= cost ? '+' : '−'}{sek(Math.abs(value - cost))}
+						<span class="muted small">({Math.round(((value - cost) / cost) * 1000) / 10}%) on {sek(cost)} paid</span>
+					</p>
+				{/if}
+				{#if hist.length > 1}
+					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Value over time">
+						{#if cost > 0}<line class="target" x1="0" x2="300" y1={hc.target} y2={hc.target} />{/if}
+						<polyline points={hc.line} />
+					</svg>
+					<div class="row muted small"><span>{hist[0].day}</span><span class="saved">{hist.at(-1)!.day}</span></div>
+				{/if}
+				<p class="muted small">
+					Priced from IG every evening at 22, after Stockholm and New York close; the dashed line is what you paid.
+					{#if !ph.ig_configured}Set up IG first (see the trading page's guide).{/if}
+				</p>
+				{#if ph.error}<p class="error">{ph.error}</p>{/if}
+				<button type="button" class="ghost" disabled={busy || !e.holdings.length} onclick={checkPrices}>Check prices now</button>
+			</div>
+			<div class="card stack">
+				<h2>Shares, indices and coins</h2>
+				<p class="muted small">
+					Find picks IG's market. For one quoted in dollars or euros, also pick IG's USD/SEK or EUR/SEK as its currency.
+					If the value is off by 100, set the scale to 0.01 (IG quotes some prices in cents or öre).
+				</p>
+				{#each e.holdings as h, i (i)}
+					<div class="line">
+						<input bind:value={h.name} maxlength="60" placeholder="Name" aria-label="Name" />
+						<input type="number" step="any" bind:value={h.quantity} aria-label="Quantity" placeholder="Quantity" />
+						<input type="number" min="0" step="any" bind:value={h.cost} aria-label="Paid in SEK" placeholder="Paid, SEK" />
+						<button type="button" class="ghost" onclick={() => e!.holdings.splice(i, 1)} aria-label="Remove">✕</button>
+					</div>
+					<div class="line small">
+						{#each [['epic', 'Market'], ['fx_epic', 'Currency']] as const as [field, name]}
+							<span class="muted">{name}: {h[field] || (field === 'epic' ? 'none' : 'SEK')}</span>
+							<button
+								type="button"
+								class="ghost"
+								onclick={() => ((finding = { i, field }), (term = field === 'epic' ? h.name : 'USD/SEK'), (found = []))}
+							>
+								Find
+							</button>
+						{/each}
+					</div>
+					<div class="line small">
+						<label class="inline muted">Scale <input class="short" type="number" min="0" step="any" bind:value={h.scale} /></label>
+						<label class="inline muted">
+							Balance of
+							<select bind:value={h.account}>
+								<option value="">no account</option>
+								{#each e.accounts.filter((a) => a.kind !== 'loan') as a}<option value={a.name}>{a.name}</option>{/each}
+							</select>
+						</label>
+					</div>
+					{#if finding?.i === i}
+						<form class="line" onsubmit={(ev) => (ev.preventDefault(), search())}>
+							<input bind:value={term} maxlength="40" aria-label="Search IG" />
+							<button disabled={busy}>Search</button>
+							<button type="button" class="ghost" onclick={() => (finding = null)}>Cancel</button>
+						</form>
+						{#each found as m (m.epic)}
+							<button
+								type="button"
+								class="ghost"
+								onclick={() => ((h[finding!.field] = m.epic), (finding = null), (found = []))}
+							>
+								{m.name} <span class="muted small">{m.type} · {m.epic}</span>
+							</button>
+						{/each}
+					{/if}
+					{#if values[i] !== null}
+						<p class="muted small">
+							Worth {sek(values[i]!)}{#if h.cost > 0}, {values[i]! >= h.cost ? 'up' : 'down'} {sek(Math.abs(values[i]! - h.cost))}{/if}.
+						</p>
+					{/if}
+				{/each}
+				<button
+					type="button"
+					class="ghost"
+					onclick={() =>
+						e!.holdings.push({ name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '' })}
+				>
+					Add a holding
+				</button>
+				<p class="muted small">
+					With an account picked, its balance becomes the value of its holdings each time prices come in, so net worth and
+					goals follow the market.
+				</p>
 			</div>
 		{:else if tab === 'Goals'}
 			{@const g = goal === null ? null : e.goals[goal]}
