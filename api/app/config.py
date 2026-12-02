@@ -73,8 +73,8 @@ class Settings(BaseSettings):
     # The daily Honeygain lucky pot reminder; its topic and hour are on the earn apps page.
     # Off in tests.
     honeygain_reminder: bool = True
-    # Every evening: store the day's electricity price and value the economy page's holdings
-    # with IG's prices. Off in tests.
+    # A few times a day (see economy/prices.py): store the day's electricity price and value
+    # the economy page's holdings with IG's prices. Off in tests.
     holding_prices: bool = True
     # Electricity spot prices (elprisetjustnu.se) for this zone: SE1 north to SE4 south.
     electricity_zone: Literal["SE1", "SE2", "SE3", "SE4"] = "SE3"

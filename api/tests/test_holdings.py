@@ -82,6 +82,7 @@ def test_holdings_round_trip_and_are_checked(admin_client):
     assert admin_client.put("/api/economy", json=HOLDINGS).status_code == 200
     saved = admin_client.get("/api/economy").json()["holdings"]
     assert saved[1]["fx_epic"] == USDSEK and saved[1]["scale"] == 1
+    assert saved[1]["market_name"] == ""
     bad_epic = {"holdings": [{"name": "X", "epic": "no spaces", "quantity": 1}]}
     assert admin_client.put("/api/economy", json=bad_epic).status_code == 422
     no_scale = {"holdings": [{"name": "X", "epic": VOLVO, "quantity": 1, "scale": 0}]}
@@ -117,20 +118,28 @@ def test_prices_are_for_the_owner_only(admin_client):
     assert admin_client.post("/api/economy/prices/check").status_code == 403
 
 
-def test_the_evening_check_runs_once_a_day(admin_client, ig):
+def test_prices_are_checked_once_at_each_check_time(admin_client, ig):
     admin_client.put("/api/economy", json=HOLDINGS)
-    # 21:00 in Stockholm: too early.
-    with watcher.make_client() as client:
-        prices.tick(client, datetime(2026, 12, 2, 20, 0, tzinfo=UTC))
+
+    def at(day: int, hour: int, minute: int = 0) -> None:
+        with watcher.make_client() as client:
+            # December: Stockholm is UTC+1.
+            prices.tick(client, datetime(2026, 12, day, hour - 1, minute, tzinfo=UTC))
+
+    at(2, 9, 0)  # Before the first check time.
     assert ig.requests == 0
-    with watcher.make_client() as client:
-        prices.tick(client, datetime(2026, 12, 2, 21, 30, tzinfo=UTC))
-        prices.tick(client, datetime(2026, 12, 2, 22, 30, tzinfo=UTC))
+    at(2, 9, 30)
+    at(2, 12)  # Still the 09:30 check: done.
     assert ig.requests == 1
+    at(2, 16, 5)
+    at(2, 17, 50)
+    at(2, 22, 30)
+    at(2, 23, 59)
+    assert ig.requests == 4
     assert stored()[(date(2026, 12, 2), BTC)] == 90_050.0
-    with watcher.make_client() as client:
-        prices.tick(client, datetime(2026, 12, 3, 21, 30, tzinfo=UTC))
-    assert ig.requests == 2
+    # Starting late runs only the latest missed check.
+    at(3, 20)
+    assert ig.requests == 5
 
 
 def test_no_holdings_means_no_ig_request(admin_client, ig):
