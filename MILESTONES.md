@@ -28,3 +28,6 @@ Key moments in the project, oldest first. Add a line when something significant 
   chess.com profile instead, so guests can add and challenge them there.
 - 2026-12-02 On the Pi: nightly auto-update and Update now installed, hub data made private.
   Email kept private on GitHub.
+- 2026-12-02 OKX balance import live with a read-only key. That evening's update failed because
+  making data/ private (chmod o-rwx on the root-owned folder) locked the updater out; fixed in
+  PR #98.
