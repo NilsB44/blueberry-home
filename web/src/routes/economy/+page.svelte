@@ -11,8 +11,6 @@
 		missing,
 		monthly,
 		netWorth,
-		projected,
-		rebase,
 		sek,
 		subscriptionsPerMonth,
 		totalOf,
@@ -103,6 +101,29 @@
 		}
 	}
 
+	// The account or loan being added or edited (its place, null for a new one), saved only with Save.
+	let acct = $state<{ i: number | null; d: Economy['accounts'][number]; tried: boolean } | null>(null);
+	const editAccount = (i: number | null) =>
+		(acct = {
+			i,
+			d: i === null ? { name: '', kind: 'cash', balance: 0, monthly: 0 } : { ...$state.snapshot(e!.accounts[i]), balance: current(e!.accounts[i]) },
+			tried: false
+		});
+	const accountMissing = (a: Economy['accounts'][number]) =>
+		[!a.name?.trim() && 'A name.', typeof a.balance !== 'number' && 'A balance (0 is fine).', !(Number(a.monthly) >= 0) && 'A monthly amount of 0 or more.'].filter(
+			(x): x is string => !!x
+		);
+	// The balance typed is today's, so the monthly saving counts from today.
+	function saveAccount() {
+		acct!.tried = true;
+		if (accountMissing(acct!.d).length) return;
+		const d = $state.snapshot(acct!.d);
+		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate());
+		if (acct!.i === null) e!.accounts.push(d);
+		else e!.accounts[acct!.i] = d;
+		acct = null;
+	}
+
 	const today = () => new Date().toISOString().slice(0, 10);
 
 	// One colour per kind of account, for the breakdown on the overview. Readable in both themes.
@@ -117,13 +138,49 @@
 
 	// Everything owned, loans left out, for the breakdown's percentages.
 	const assets = (e: Economy) => e.accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
-
-	// A number typed into a field, or null while it is empty or half-typed.
-	const typed = (ev: Event) => {
-		const n = (ev.currentTarget as HTMLInputElement).valueAsNumber;
-		return Number.isNaN(n) ? null : n;
-	};
 </script>
+
+{#snippet accountForm()}
+	{@const d = acct!.d}
+	<div class="stack edit">
+		<div class="grid">
+			<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Avanza or Mortgage" /></label>
+			<label>
+				Kind
+				<select bind:value={d.kind}>
+					{#each KINDS as k}<option value={k.id}>{k.label}</option>{/each}
+				</select>
+			</label>
+			<label>
+				{d.kind === 'loan' ? 'Owed today (SEK)' : 'Balance today (SEK)'}
+				<input type="number" step="any" bind:value={d.balance} />
+			</label>
+			<label>
+				{d.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th (SEK)
+				<input type="number" min="0" step="any" bind:value={d.monthly} />
+				<span class="muted small">Added to the balance each month until you type a new balance.</span>
+			</label>
+		</div>
+		{#if /okx/i.test(d.name)}
+			<p class="small muted">
+				<button type="button" class="ghost" disabled={fetching} onclick={() => fromOkx(d)}>
+					{fetching ? 'Fetching…' : 'Update from OKX'}
+				</button>
+				{okxNote}
+			</p>
+		{/if}
+		{#if acct!.tried && accountMissing(d).length}
+			<div class="error small">
+				Still needed before it can be saved:
+				<ul>{#each accountMissing(d) as n}<li>{n}</li>{/each}</ul>
+			</div>
+		{/if}
+		<div class="row">
+			<button type="button" onclick={saveAccount}>Save</button>
+			<button type="button" class="ghost" onclick={() => (acct = null)}>Cancel</button>
+		</div>
+	</div>
+{/snippet}
 
 <section class="econ">
 	<div class="row">
@@ -176,57 +233,23 @@
 					to the balance every 25th, and a monthly payoff taken off a loan, until you type a new one.
 				</p>
 				{#each e.accounts as a, i (i)}
-					<div class="line">
-						<input bind:value={a.name} maxlength="60" placeholder="Name" aria-label="Name" />
-						<select bind:value={a.kind} aria-label="Kind">
-							{#each KINDS as k}<option value={k.id}>{k.label}</option>{/each}
-						</select>
-						<input
-							type="number"
-							step="any"
-							value={current(a)}
-							oninput={(ev) => {
-								const n = typed(ev);
-								if (n !== null) (a.balance = n), (a.since = isoDate());
-							}}
-							aria-label="Balance"
-						/>
-						<button type="button" class="ghost" onclick={() => e!.accounts.splice(i, 1)} aria-label="Remove">✕</button>
-					</div>
-					{#if /okx/i.test(a.name)}
-						<p class="small muted">
-							<button type="button" class="ghost" disabled={fetching} onclick={() => fromOkx(a)}>
-								{fetching ? 'Fetching…' : 'Update from OKX'}
-							</button>
-							{okxNote}
-						</p>
+					{#if acct?.i === i}{@render accountForm()}{:else}
+						<div class="item">
+							<span class="grow">
+								{a.name} <span class="muted small">· {KINDS.find((k) => k.id === a.kind)?.label}</span>
+								{#if a.monthly}<br /><span class="muted small">
+										{a.kind === 'loan' ? '−' : '+'}{sek(a.monthly)} on the 25th</span
+									>{/if}
+							</span>
+							<span class="num">{a.kind === 'loan' ? '−' : ''}{sek(current(a))}</span>
+							<button type="button" class="ghost icon" onclick={() => editAccount(i)} aria-label="Edit {a.name}" title="Edit">✎</button>
+							<button type="button" class="ghost icon" onclick={() => (e!.accounts.splice(i, 1), (acct = null))} aria-label="Remove {a.name}" title="Remove">✕</button>
+						</div>
 					{/if}
-					<label class="inline small muted">
-						{a.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th each month
-						<input
-							class="short"
-							type="number"
-							min="0"
-							step="any"
-							value={a.monthly ?? 0}
-							oninput={(ev) => {
-								const n = typed(ev);
-								if (n !== null && n >= 0) rebase(a), (a.monthly = n);
-							}}
-							aria-label="Monthly savings"
-						/>
-					</label>
-					{#if projected(a)}
-						<p class="muted small">
-							Includes {sek(Math.abs(projected(a)))} {a.kind === 'loan' ? 'paid off' : 'of monthly savings added'} since you entered
-							{sek(a.balance)} on {a.since}.
-							Type the real balance to correct it.
-						</p>
-						{/if}
 				{/each}
-				<button type="button" class="ghost" onclick={() => e!.accounts.push({ name: 'Account', kind: 'cash', balance: 0 })}>
-					Add an account or loan
-				</button>
+				{#if acct?.i === null}{@render accountForm()}{:else}
+					<button type="button" class="ghost" onclick={() => editAccount(null)}>Add an account or loan</button>
+				{/if}
 			</div>
 		{:else if tab === 'Holdings'}
 			{@const values = e.holdings.map((h) => valueOf(h, eco.ph.prices))}

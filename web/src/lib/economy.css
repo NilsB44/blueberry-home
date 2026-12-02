@@ -285,3 +285,17 @@
 	height: 2.25rem;
 	padding: 0;
 }
+/* A goal's card in a list, with its icons beside it. */
+.econ .with-icons {
+	display: flex;
+	gap: 0.4rem;
+	align-items: center;
+}
+.econ .with-icons > .goal {
+	flex: 1;
+}
+/* A row opened for editing, in place in its list. */
+.econ .edit {
+	padding: 0.6rem 0;
+	border-bottom: 1px solid var(--border);
+}
