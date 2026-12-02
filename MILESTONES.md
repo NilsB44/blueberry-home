@@ -14,6 +14,8 @@ Key moments in the project, oldest first. Add a line when something significant 
   read-only key; holdings valued with IG prices; electricity priced from SE3 spot prices;
   Hemnet, Booli and Prisjakt alerts will come in by email to a hub mailbox. Setup steps to do at
   the computer are tracked in [docs/BACKLOG.md](docs/BACKLOG.md).
+- 2026-12-02 Goals page: life goals (counts or steps, with deadlines) beside the money goals,
+  which moved there from the economy page with their projections and What if.
 - 2026-12-02 Project docs (backlog, milestones, plan, guides) appear under My files → Project on the
   hub, refreshed with every update, for reading on the phone.
 - 2026-12-02 Weekly privacy scan: GitHub checks the public repo's history for keys and personal

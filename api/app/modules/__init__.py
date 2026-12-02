@@ -42,6 +42,14 @@ MODULES: list[ModuleInfo] = [
         owner_only=True,
     ),
     ModuleInfo(
+        id="goals",
+        name="Goals",
+        description="Life goals like books, languages and the gym, beside your money goals.",
+        icon="🎯",
+        path="/goals",
+        owner_only=True,
+    ),
+    ModuleInfo(
         id="files",
         name="Files",
         description="Shared and private folders: send from the phone, grab it on the laptop.",
