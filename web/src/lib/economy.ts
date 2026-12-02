@@ -389,6 +389,26 @@ export function valueOf(h: Holding, prices: Prices, day?: string) {
 	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
 }
 
+/** What a holding still needs before it can be saved, in plain words. Empty when it is ready. */
+export function missing(h: Holding): string[] {
+	const out: string[] = [];
+	if (!h.name?.trim()) out.push('A name, like Cencora.');
+	if (!(h.quantity > 0)) out.push('How many you own, more than 0.');
+	if (!h.epic) out.push("Its IG market: press Find market, so it can be priced.");
+	if (h.cost != null && !(h.cost >= 0)) out.push('What you paid, 0 or more.');
+	if (!(h.scale > 0)) out.push('A scale above 0 (normally 1).');
+	if (h.alert_pct != null && !(h.alert_pct >= 0)) out.push('An alert % of 0 or more (0: no alert).');
+	if (!(Number.isInteger(h.alert_days) && h.alert_days >= 1 && h.alert_days <= 365)) out.push('Alert days from 1 to 365.');
+	return out;
+}
+
+/** The holdings, with their place in the list, grouped by the account they count toward. */
+export function byAccount(holdings: Holding[]) {
+	const groups = new Map<string, { h: Holding; i: number }[]>();
+	holdings.forEach((h, i) => groups.set(h.account, [...(groups.get(h.account) ?? []), { h, i }]));
+	return [...groups].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)));
+}
+
 /** All holdings' value in SEK, on each day that has prices for every one of them. */
 export function valueHistory(holdings: Holding[], prices: Prices) {
 	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[h.epic] ?? {})))].sort();
