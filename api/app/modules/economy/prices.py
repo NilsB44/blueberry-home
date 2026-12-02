@@ -109,6 +109,22 @@ def check_moves(client: httpx.Client, session: Session, day: date) -> list[Tradi
     return sent
 
 
+def last_close(client: httpx.Client, epic: str) -> float | None:
+    """The middle of the latest daily close, for a market whose snapshot has no bid and offer
+    (some do while closed). One point of IG's weekly allowance for historical prices."""
+    try:
+        data = ig.ig_get(client, f"/prices/{epic}", {"resolution": "DAY", "max": "1"}, version="3")
+    except ig.IgError as e:
+        log.warning("No daily close from IG for %s: %s", epic, e)
+        return None
+    for bar in reversed(data.get("prices", [])):
+        close = bar.get("closePrice") or {}
+        bid, ask = close.get("bid"), close.get("ask")
+        if bid is not None and ask is not None:
+            return (bid + ask) / 2
+    return None
+
+
 def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float], list[str]]:
     """The middle of IG's bid and offer per market (the last one when a market is closed), and
     in words why IG gave none for the others."""
@@ -124,6 +140,8 @@ def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float]
             continue
         if bid is not None and offer is not None:
             mids[epic] = (bid + offer) / 2
+        elif (close := last_close(client, epic)) is not None:
+            mids[epic] = close
         else:
             status = snap.get("marketStatus") or "unknown"
             why[epic] = f"IG has no price for {epic} (market {status})"

@@ -41,6 +41,7 @@ to enter.
    HUB_IG_PASSWORD=...
    HUB_IG_DEMO=true
    ```
+   Use `HUB_IG_DEMO=false` with a live key and login instead; it must match the key.
 3. On **Trading → Settings → Markets**, press **Find** next to each market and pick IG's market
    (e.g. "Germany 40" for DAX, "Sweden 30" for OMXS30, "US Tech 100", "US 500", "Spot Gold").
    Pick the cash/daily one rather than a futures month.
