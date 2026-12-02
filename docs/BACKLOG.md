@@ -32,6 +32,8 @@ Away from home it needs Tailscale on the phone (see [security.md](security.md)).
    HUB_IG_PASSWORD=...
    HUB_IG_DEMO=true
    ```
+   `HUB_IG_DEMO` must match the key and login: `true` for a demo key, `false` for a live one.
+   Check with `grep HUB_IG_DEMO ~/hub/.env`.
 3. **Economy → Holdings**: add each holding, press **Find** to pick its IG market (for USD or
    EUR markets also pick USD/SEK or EUR/SEK), then **Check prices now**.
 4. A value about 100 times too big means IG quotes it in cents or öre: set its **Scale** to `0.01`.

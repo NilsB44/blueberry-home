@@ -27,6 +27,8 @@ class FakeIg:
     def __init__(self) -> None:
         self.quotes = {VOLVO: (279.0, 281.0), BTC: (90_000.0, 90_100.0), USDSEK: (10.9, 11.1)}
         self.requests = 0
+        # The daily close, for markets whose snapshot has no bid and offer.
+        self.closes: dict[str, tuple[float, float]] = {}
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "www.elprisetjustnu.se":
@@ -34,6 +36,10 @@ class FakeIg:
         if request.url.path.endswith("/session"):
             return httpx.Response(200, headers={"CST": "c", "X-SECURITY-TOKEN": "t"}, json={})
         self.requests += 1
+        if "/prices/" in request.url.path:
+            close = self.closes.get(request.url.path.rsplit("/", 1)[1])
+            bar = {"closePrice": {"bid": close[0], "ask": close[1]}} if close else {}
+            return httpx.Response(200, json={"prices": [bar] if close else []})
         asked = request.url.params["epics"].split(",")
         return httpx.Response(
             200,
@@ -173,6 +179,12 @@ def test_a_market_without_a_price_is_named_in_the_error(admin_client, ig):
     ig.quotes[BTC] = (None, None)
     r = admin_client.post("/api/economy/prices/check").json()
     assert r["error"] == f"IG has no price for {BTC} (market EDITS_ONLY)"
+
+    # A closed market without a bid and offer takes its last daily close instead.
+    ig.closes[BTC] = (89_000.0, 89_200.0)
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert list(r["prices"][BTC].values()) == [89_100.0] and r["error"] == ""
+    del ig.closes[BTC]
 
     # Fixed: the next check clears the error.
     ig.quotes[BTC] = (90_000.0, 90_100.0)
