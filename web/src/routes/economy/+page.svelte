@@ -324,6 +324,12 @@
 							</select>
 						</label>
 					</div>
+					<div class="line small">
+						<label class="inline muted">
+							Alert at ±<input class="short" type="number" min="0" step="any" bind:value={h.alert_pct} aria-label="Alert at %" />%
+							in <input class="short" type="number" min="1" max="365" bind:value={h.alert_days} aria-label="Days" /> days
+						</label>
+					</div>
 					{#if finding?.i === i}
 						<form class="line" onsubmit={(ev) => (ev.preventDefault(), search())}>
 							<input bind:value={term} maxlength="40" aria-label="Search IG" />
@@ -350,13 +356,14 @@
 					type="button"
 					class="ghost"
 					onclick={() =>
-						e!.holdings.push({ name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '' })}
+						e!.holdings.push({ name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 })}
 				>
 					Add a holding
 				</button>
 				<p class="muted small">
 					With an account picked, its balance becomes the value of its holdings each time prices come in, so net worth and
-					goals follow the market.
+					goals follow the market. An alert goes to the trading page's ntfy topic when the price moves that much within
+					those days (0: no alert).
 				</p>
 			</div>
 		{:else if tab === 'Goals'}

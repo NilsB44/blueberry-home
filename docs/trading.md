@@ -72,3 +72,8 @@ in dollars or euros, also pick IG's USD/SEK or EUR/SEK as its currency. If a val
 IG quotes that market in cents or öre: set its scale to 0.01. Pick an account under "Balance of"
 and that account's balance follows its holdings, so net worth and goals do too. **Check prices
 now** reads them immediately. Prices are kept per day, for the value-over-time line.
+
+A holding can also alert you: "Alert at ±10% in 7 days" pushes to the ntfy topic above when its
+price moved at least that much since the last price 7 days earlier, checked after each evening's
+prices. That holding then stays quiet for those 7 days. These alerts also show in the trading
+page's history.

@@ -40,6 +40,9 @@ export type Holding = {
 	fx_epic: string;
 	scale: number;
 	account: string;
+	// A push when the price moves alert_pct % within alert_days. 0: none.
+	alert_pct: number;
+	alert_days: number;
 };
 // Each market's price by day (YYYY-MM-DD), oldest first, as IG quoted it.
 export type Prices = Record<string, Record<string, number>>;
