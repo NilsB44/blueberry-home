@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { byAccount, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -260,4 +260,27 @@ test('a Goodreads goal counts the books added to the shelf after it was set', ()
 	assert.deepEqual([g.done, g.seen], [0, ['Dune', 'Emma']]);
 	countShelf(g, ['Sapiens', 'Atomic Habits', 'Dune', 'Emma']);
 	assert.equal(g.done, 2);
+});
+
+test('a holding says what it still needs before it can be saved', () => {
+	assert.deepEqual(missing(VOLVO), []);
+	const empty: Holding = { name: ' ', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 };
+	assert.deepEqual(missing(empty), [
+		'A name, like Cencora.',
+		'How many you own, more than 0.',
+		'Its IG market: press Find market, so it can be priced.'
+	]);
+	// A cleared number field is null: an empty cost or alert counts as 0, an empty scale doesn't.
+	const cleared = { ...VOLVO, cost: null, alert_pct: null, scale: null, alert_days: 400 } as unknown as Holding;
+	assert.deepEqual(missing(cleared), ['A scale above 0 (normally 1).', 'Alert days from 1 to 365.']);
+});
+
+test('holdings are grouped by account, those without one last', () => {
+	const loose = { ...VOLVO, account: '' };
+	const avanza = { ...BTC, account: 'Avanza' };
+	assert.deepEqual(byAccount([loose, VOLVO, avanza, BTC]), [
+		['Avanza', [{ h: avanza, i: 2 }]],
+		['ISK', [{ h: VOLVO, i: 1 }, { h: BTC, i: 3 }]],
+		['', [{ h: loose, i: 0 }]]
+	]);
 });

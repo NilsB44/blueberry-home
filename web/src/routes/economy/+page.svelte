@@ -5,8 +5,10 @@
 		chart,
 		current,
 		isoDate,
+		byAccount,
 		judge,
 		KINDS,
+		missing,
 		monthly,
 		netWorth,
 		projected,
@@ -16,7 +18,8 @@
 		totalOf,
 		valueHistory,
 		valueOf,
-		type Economy
+		type Economy,
+		type Holding
 	} from '#lib/economy.ts';
 	import { useEconomy, type PriceHistory } from '#lib/economyStore.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -26,10 +29,34 @@
 	const eco = useEconomy();
 	const e = $derived(eco.e);
 	let open = $state<number | null>(null);
-	// The market search for a holding's field.
+	// The holding being added or edited (its place in the list, null for a new one); saved into
+	// the holdings only with Save holding, so a half-filled one never reaches the hub.
+	let hold = $state<number | null>(null);
+	let draft = $state<Holding | null>(null);
+	let tried = $state(false);
+	function editHolding(i: number | null) {
+		hold = i;
+		draft =
+			i === null
+				? { name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 }
+				: { ...$state.snapshot(e!.holdings[i]) };
+		tried = false;
+		finding = null;
+	}
+	function saveHolding() {
+		tried = true;
+		if (missing(draft!).length) return;
+		const d = $state.snapshot(draft!) as Holding;
+		(d.name = d.name.trim()), (d.cost ||= 0), (d.alert_pct ||= 0);
+		if (hold === null) e!.holdings.push(d);
+		else e!.holdings[hold] = d;
+		(draft = null), (finding = null);
+	}
+
+	// The market search for the draft's market or currency.
 	type Market = { epic: string; name: string; type: string };
 	let busy = $state(false);
-	let finding = $state<{ i: number; field: 'epic' | 'fx_epic' } | null>(null);
+	let finding = $state<'epic' | 'fx_epic' | null>(null);
 	let term = $state('');
 	let found = $state<Market[]>([]);
 
@@ -230,83 +257,122 @@
 				{#if eco.ph.error}<p class="error">{eco.ph.error}</p>{/if}
 				<button type="button" class="ghost" disabled={busy || !e.holdings.length} onclick={checkPrices}>Check prices now</button>
 			</div>
-			<div class="card stack">
-				<h2>Shares, indices and coins</h2>
-				<p class="muted small">
-					Find picks IG's market. For one quoted in dollars or euros, also pick IG's USD/SEK or EUR/SEK as its currency.
-					If the value is off by 100, set the scale to 0.01 (IG quotes some prices in cents or öre).
-				</p>
-				{#each e.holdings as h, i (i)}
-					<div class="line">
-						<input bind:value={h.name} maxlength="60" placeholder="Name" aria-label="Name" />
-						<input type="number" step="any" bind:value={h.quantity} aria-label="Quantity" placeholder="Quantity" />
-						<input type="number" min="0" step="any" bind:value={h.cost} aria-label="Paid in SEK" placeholder="Paid, SEK" />
-						<button type="button" class="ghost" onclick={() => e!.holdings.splice(i, 1)} aria-label="Remove">✕</button>
-					</div>
-					<div class="line small">
-						{#each [['epic', 'Market'], ['fx_epic', 'Currency']] as const as [field, name]}
-							<span class="muted">{name}: {h[field] || (field === 'epic' ? 'none' : 'SEK')}</span>
-							<button
-								type="button"
-								class="ghost"
-								onclick={() => ((finding = { i, field }), (term = field === 'epic' ? h.name : 'USD/SEK'), (found = []))}
-							>
-								Find
-							</button>
-						{/each}
-					</div>
-					<div class="line small">
-						<label class="inline muted">Scale <input class="short" type="number" min="0" step="any" bind:value={h.scale} /></label>
-						<label class="inline muted">
-							Balance of
-							<select bind:value={h.account}>
+			{#if draft}
+				{@const d = draft}
+				{@const needed = missing(d)}
+				<div class="card stack">
+					<h2>{hold === null ? 'New holding' : 'Edit holding'}</h2>
+					<div class="grid">
+						<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Cencora" /></label>
+						<label>
+							How many you own
+							<input type="number" min="0" step="any" bind:value={d.quantity} />
+							<span class="muted small">Shares, units or coins.</span>
+						</label>
+						<label>
+							Paid in total (SEK)
+							<input type="number" min="0" step="any" bind:value={d.cost} />
+							<span class="muted small">For the gain. 0 if you don't know.</span>
+						</label>
+						<label>
+							Counts toward
+							<select bind:value={d.account}>
 								<option value="">no account</option>
 								{#each e.accounts.filter((a) => a.kind !== 'loan') as a}<option value={a.name}>{a.name}</option>{/each}
 							</select>
+							<span class="muted small">That account's balance becomes the value of its holdings, like Avanza.</span>
 						</label>
 					</div>
-					<div class="line small">
-						<label class="inline muted">
-							Alert at ±<input class="short" type="number" min="0" step="any" bind:value={h.alert_pct} aria-label="Alert at %" />%
-							in <input class="short" type="number" min="1" max="365" bind:value={h.alert_days} aria-label="Days" /> days
-						</label>
+					<div class="stack small">
+						<div class="row">
+							<span>IG market: <strong>{d.epic || 'not picked yet'}</strong></span>
+							<button type="button" class="ghost saved" onclick={() => ((finding = 'epic'), (term = d.name), (found = []))}>
+								Find market
+							</button>
+						</div>
+						<span class="muted">Where its daily price comes from. Search for it by name.</span>
+						<div class="row">
+							<span>Priced in: <strong>{d.fx_epic || 'SEK'}</strong></span>
+							{#if d.fx_epic}<button type="button" class="ghost saved" onclick={() => (d.fx_epic = '')}>Use SEK</button>{/if}
+							<button
+								type="button"
+								class="ghost"
+								class:saved={!d.fx_epic}
+								onclick={() => ((finding = 'fx_epic'), (term = 'USD/SEK'), (found = []))}
+							>
+								Find currency
+							</button>
+						</div>
+						<span class="muted">Only for a market quoted in dollars or euros: pick IG's USD/SEK or EUR/SEK.</span>
 					</div>
-					{#if finding?.i === i}
+					{#if finding}
 						<form class="line" onsubmit={(ev) => (ev.preventDefault(), search())}>
 							<input bind:value={term} maxlength="40" aria-label="Search IG" />
 							<button disabled={busy}>Search</button>
 							<button type="button" class="ghost" onclick={() => (finding = null)}>Cancel</button>
 						</form>
 						{#each found as m (m.epic)}
-							<button
-								type="button"
-								class="ghost"
-								onclick={() => ((h[finding!.field] = m.epic), (finding = null), (found = []))}
-							>
+							<button type="button" class="ghost" onclick={() => ((d[finding!] = m.epic), (finding = null), (found = []))}>
 								{m.name} <span class="muted small">{m.type} · {m.epic}</span>
 							</button>
 						{/each}
 					{/if}
-					{#if values[i] !== null}
-						<p class="muted small">
-							Worth {sek(values[i]!)}{#if h.cost > 0}, {values[i]! >= h.cost ? 'up' : 'down'} {sek(Math.abs(values[i]! - h.cost))}{/if}.
-						</p>
+					<details>
+						<summary class="muted small">More: scale and price alert</summary>
+						<div class="grid">
+							<label>
+								Scale
+								<input type="number" min="0" step="any" bind:value={d.scale} />
+								<span class="muted small">Normally 1. Set 0.01 if the value is 100 times too big (IG quotes some prices in cents or öre).</span>
+							</label>
+							<label>
+								Alert when it moves (%)
+								<input type="number" min="0" step="any" bind:value={d.alert_pct} />
+								<span class="muted small">A push to the trading page's ntfy topic. 0: no alert.</span>
+							</label>
+							<label>Within (days) <input type="number" min="1" max="365" bind:value={d.alert_days} /></label>
+						</div>
+					</details>
+					{#if tried && needed.length}
+						<div class="error small">
+							Still needed before it can be saved:
+							<ul>{#each needed as n}<li>{n}</li>{/each}</ul>
+						</div>
 					{/if}
-				{/each}
-				<button
-					type="button"
-					class="ghost"
-					onclick={() =>
-						e!.holdings.push({ name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 })}
-				>
-					Add a holding
-				</button>
-				<p class="muted small">
-					With an account picked, its balance becomes the value of its holdings each time prices come in, so net worth and
-					goals follow the market. An alert goes to the trading page's ntfy topic when the price moves that much within
-					those days (0: no alert).
-				</p>
-			</div>
+					<div class="row">
+						<button type="button" onclick={saveHolding}>Save holding</button>
+						<button type="button" class="ghost" onclick={() => ((draft = null), (finding = null))}>Cancel</button>
+						{#if hold !== null}
+							<button type="button" class="ghost saved" onclick={() => (e!.holdings.splice(hold!, 1), (draft = null))}>Remove</button>
+						{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="card stack">
+					<h2>Shares, indices and coins</h2>
+					{#each byAccount(e.holdings) as [account, list] (account)}
+						<p class="muted small">{account || 'No account'}</p>
+						{#each list as { h, i } (i)}
+							<div class="item">
+								<span class="grow">{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span></span>
+								<span class="small num">
+									{#if values[i] !== null}
+										{sek(values[i]!)}
+										{#if h.cost > 0}<br /><span class={values[i]! >= h.cost ? 'ok' : 'no'}>
+												{values[i]! >= h.cost ? '+' : '−'}{sek(Math.abs(values[i]! - h.cost))}</span
+											>{/if}
+									{:else}<span class="muted">{h.epic ? 'no price yet' : 'no market'}</span>{/if}
+								</span>
+								<button type="button" class="ghost icon" onclick={() => editHolding(i)} aria-label="Edit {h.name}" title="Edit">✎</button>
+								<button type="button" class="ghost icon" onclick={() => e!.holdings.splice(i, 1)} aria-label="Remove {h.name}" title="Remove">✕</button>
+							</div>
+						{/each}
+					{:else}
+						<p class="muted">No holdings yet. Add each share, fund or coin you own to follow its value.</p>
+					{/each}
+					<button type="button" class="ghost" onclick={() => editHolding(null)}>Add a holding</button>
+				</div>
+			{/if}
 		{:else if tab === 'Subscriptions'}
 			<div class="card stack">
 				<p class="muted small">Subscriptions cost</p>
