@@ -1,8 +1,29 @@
 <script lang="ts">
 	/** Goals outside money: a count like books read of 20, or a list of steps. Easiest first. */
-	import { AREAS, isoDate, lifeProgress, pace, type LifeGoal } from '#lib/economy.ts';
+	import { api } from '#lib/api.ts';
+	import { AREAS, goodreadsId, isoDate, lifeProgress, pace, type Economy, type LifeGoal } from '#lib/economy.ts';
 
-	let { goals }: { goals: LifeGoal[] } = $props();
+	let { e }: { e: Economy } = $props();
+	const goals = $derived(e.life);
+
+	// Goodreads goals count the books read this year, asked for when the page opens.
+	type Reading = { configured: boolean; this_year: number; recent: string[] };
+	let reading = $state<Reading | null>(null);
+	let readingError = $state('');
+	let link = $state('');
+	async function countBooks() {
+		try {
+			reading = await api<Reading>('/economy/goodreads');
+			readingError = '';
+			for (const g of e.life) if (g.goodreads && reading.configured) g.done = reading.this_year;
+		} catch (err) {
+			readingError = (err as Error).message;
+		}
+	}
+	let asked = false;
+	$effect(() => {
+		if (!asked && e.goodreads_id && e.life.some((g) => g.goodreads)) (asked = true), countBooks();
+	});
 
 	// The goal shown in full, and the one being set up or edited (saved only with Save goal).
 	let open = $state<number | null>(null);
@@ -30,10 +51,14 @@
 	function save() {
 		const d = $state.snapshot(draft!) as LifeGoal;
 		d.steps = steps ? d.steps.filter((s) => s.name.trim()) : [];
+		d.goodreads = !steps && !!d.goodreads;
+		if (d.goodreads && goodreadsId(link)) e.goodreads_id = goodreadsId(link);
 		if (!d.deadline) d.deadline = null;
 		if (open === null) open = goals.push(d) - 1;
 		else goals[open] = d;
 		draft = null;
+		// Saved first, so the count asks for the profile on screen.
+		if (d.goodreads) setTimeout(countBooks, 1000);
 	}
 
 	const bump = (g: LifeGoal, by: number) => (g.done = Math.max(0, g.done + by));
@@ -67,13 +92,26 @@
 			<button type="button" class="ghost" onclick={() => d.steps.push({ name: '', done: false })}>Add a step</button>
 		{:else}
 			<div class="grid">
-				<label>Done so far <input type="number" min="0" step="any" bind:value={d.done} /></label>
+				<label>Done so far <input type="number" min="0" step="any" bind:value={d.done} disabled={d.goodreads} /></label>
 				<label>Target <input type="number" min="1" step="any" bind:value={d.target} /></label>
 				<label>Unit <input bind:value={d.unit} maxlength="20" placeholder="books, sessions, km" /></label>
 			</div>
+			<label class="inline">
+				<input type="checkbox" bind:checked={d.goodreads} />
+				Count books read this year on Goodreads
+			</label>
+			{#if d.goodreads}
+				<label>
+					Your Goodreads profile link {e.goodreads_id ? '(saved, paste a new one to change it)' : ''}
+					<input bind:value={link} placeholder="https://www.goodreads.com/user/show/…" />
+				</label>
+				<p class="muted small">Your "read" shelf must be public. Books count once you've set the day you read them.</p>
+			{/if}
 		{/if}
 		<div class="row">
-			<button type="button" onclick={save} disabled={!d.name.trim() || (!steps && !(d.target > 0))}>Save goal</button>
+			<button type="button" onclick={save} disabled={!d.name.trim() || (!steps && !(d.target > 0)) || (!!d.goodreads && !steps && !e.goodreads_id && !goodreadsId(link))}
+				>Save goal</button
+			>
 			<button type="button" class="ghost" onclick={() => (draft = null)}>Cancel</button>
 			{#if open !== null}
 				<button type="button" class="ghost saved" onclick={() => (goals.splice(open!, 1), (open = null), (draft = null))}>
@@ -111,11 +149,19 @@
 					<li><label class="inline"><input type="checkbox" bind:checked={s.done} /> {s.name}</label></li>
 				{/each}
 			</ul>
-		{:else}
+		{:else if !g.goodreads}
 			<div class="row">
 				<button type="button" class="ghost" onclick={() => bump(g, -1)} aria-label="One less">−1</button>
 				<button type="button" onclick={() => bump(g, 1)}>+1 {g.unit}</button>
 			</div>
+		{/if}
+		{#if g.goodreads}
+			{#if readingError}
+				<p class="error">{readingError}</p>
+			{:else if reading?.recent.length}
+				<p class="muted small">Latest: {reading.recent.join(', ')}</p>
+			{/if}
+			<p class="muted small">Counted from Goodreads each time you open this page.</p>
 		{/if}
 		<p class="muted small">Set {longDate(g.added)}.</p>
 	</div>
@@ -130,7 +176,7 @@
 					</span>
 					<span class="bar thin"><span style:width="{lifeProgress(g) * 100}%"></span></span>
 				</button>
-				{#if !g.steps.length && lifeProgress(g) < 1}
+				{#if !g.steps.length && !g.goodreads && lifeProgress(g) < 1}
 					<button type="button" class="ghost" onclick={() => bump(g, 1)} aria-label="Add one to {g.name}">+1</button>
 				{/if}
 			</div>

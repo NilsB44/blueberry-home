@@ -59,6 +59,8 @@ export type Economy = {
 	born: number | null;
 	holdings: Holding[];
 	life: LifeGoal[];
+	// The number in the owner's Goodreads profile link. null: not set.
+	goodreads_id: string | null;
 };
 
 export type LifeArea = 'learning' | 'health' | 'social' | 'reading' | 'other';
@@ -72,7 +74,12 @@ export type LifeGoal = {
 	steps: { name: string; done: boolean }[];
 	added: string;
 	deadline: string | null;
+	// done is the books read this year on Goodreads.
+	goodreads?: boolean;
 };
+
+/** The profile number from a Goodreads profile link (or the number itself), or null. */
+export const goodreadsId = (link: string) => link.match(/(?:user\/show\/|^)(\d{1,12})/)?.[1] ?? null;
 
 export const AREAS: { id: LifeArea; label: string; icon: string }[] = [
 	{ id: 'learning', label: 'Learning', icon: '🗣️' },

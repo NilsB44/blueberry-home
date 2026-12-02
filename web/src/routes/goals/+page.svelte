@@ -28,7 +28,7 @@
 		</nav>
 		{#if eco.error}<p class="error">{eco.error}</p>{/if}
 		{#if tab === 'Life'}
-			<LifeGoals goals={eco.e.life} />
+			<LifeGoals e={eco.e} />
 		{:else if tab === 'Money'}
 			<MoneyGoals e={eco.e} />
 		{:else}

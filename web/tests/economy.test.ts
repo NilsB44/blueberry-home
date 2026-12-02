@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -246,4 +246,10 @@ test('pace is what is left per week until the deadline', () => {
 	assert.deepEqual(pace(life({ done: 19, deadline: '2026-12-03' }), '2026-12-01'), { perWeek: 1, late: false });
 	assert.equal(pace(life({ done: 6, deadline: '2026-11-01' }), '2026-12-01')!.late, true);
 	assert.equal(pace(life({ done: 20, deadline: '2026-11-01' }), '2026-12-01'), null);
+});
+
+test('the Goodreads profile number comes from the link or the number', () => {
+	assert.equal(goodreadsId('https://www.goodreads.com/user/show/196511066-nils-broman'), '196511066');
+	assert.equal(goodreadsId('196511066'), '196511066');
+	assert.equal(goodreadsId('https://example.com/'), null);
 });
