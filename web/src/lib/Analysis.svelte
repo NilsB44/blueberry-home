@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** What the money is in: everything owned, or one account, split by account, holding, type,
 	 * sector or region, as a donut and a list. Tap a part to see what is in it. */
-	import { pieces, sek, slices, type Economy, type Prices } from '#lib/economy.ts';
+	import { monthlyChange, pieces, sek, slices, type Economy, type Prices } from '#lib/economy.ts';
 
 	let { e, prices }: { e: Economy; prices: Prices } = $props();
 
@@ -30,6 +30,12 @@
 	const shown = $derived(parts.find((p) => p.label === (hover ?? picked)));
 	const color = (i: number, label: string) => (label === 'Other' || label === 'Not set' ? 'var(--muted)' : `var(--s${i + 1})`);
 	const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
+
+	// The last year of monthly change, newest first, and the average month.
+	const months = $derived(monthlyChange(e, scope ? [scope] : e.accounts.filter((a) => a.kind !== 'loan').map((a) => a.name)).slice(-12).reverse());
+	const avg = $derived(months.reduce((s, m) => s + m.pct, 0) / (months.length || 1));
+	const widest = $derived(Math.max(...months.map((m) => Math.abs(m.pct)), 1e-9));
+	const signed = (share: number) => `${share >= 0 ? '+' : '−'}${pct(Math.abs(share))}`;
 
 	function choose(s: string, b: By) {
 		(scope = s), (by = s && b === 'account' ? 'name' : b), (picked = null);
@@ -125,6 +131,32 @@
 			Shares of {scope ? scope : 'everything you own, loans left out'}. Set each holding's and account's type, sector and
 			region in its form; an account's part not in its holdings is shown as “the rest”.
 		</p>
+	{/if}
+</div>
+
+<div class="card stack analysis">
+	<h2>Month by month</h2>
+	{#if months.length}
+		<p>
+			Average <strong class={avg >= 0 ? 'ok' : 'no'}>{signed(avg)}</strong> a month
+			<span class="muted small">· about {signed((1 + avg) ** 12 - 1)} a year</span>
+		</p>
+		{#each months as m (m.month)}
+			<div class="month small">
+				<span>{m.month}</span>
+				<span class="bar" aria-hidden="true">
+					<span class={m.pct >= 0 ? 'up' : 'down'} style:width="{(Math.abs(m.pct) / widest) * 50}%"></span>
+				</span>
+				<span class="num">{signed(m.pct)}</span>
+				<span class="num muted">{m.change >= 0 ? '+' : '−'}{sek(Math.abs(m.change))}</span>
+			</div>
+		{/each}
+		<p class="muted small">
+			Change in {scope || 'everything you own'} from one month's note to the next, the monthly savings set on each account
+			taken off. Money put in by hand beyond that counts as change. The newest month is so far.
+		</p>
+	{:else}
+		<p class="muted">Shows after two months of notes. The page notes each account's balance once a month when opened.</p>
 	{/if}
 </div>
 
@@ -238,6 +270,39 @@
 		padding: 0.25rem 0.5rem 0.5rem 1.8rem;
 		display: grid;
 		gap: 0.3rem;
+	}
+	.month {
+		display: grid;
+		grid-template-columns: 4.5rem 1fr 4rem 6.5rem;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	.bar {
+		position: relative;
+		height: 0.7rem;
+		border-left: 0;
+	}
+	.bar::before {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: -0.15rem;
+		bottom: -0.15rem;
+		border-left: 1px solid var(--border);
+	}
+	.bar span {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-radius: 4px;
+	}
+	.bar .up {
+		left: 50%;
+		background: var(--good);
+	}
+	.bar .down {
+		right: 50%;
+		background: var(--danger);
 	}
 	.inside .row {
 		gap: 0.5rem;

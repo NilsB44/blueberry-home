@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -352,4 +352,29 @@ test('goals that reach 100% are marked completed once, on that day', () => {
 	complete(e, '2026-12-02');
 	assert.deepEqual(e.goals.map((g) => g.completed), ['2026-12-02', undefined, '2025-01-01']);
 	assert.deepEqual(e.life.map((g) => g.completed), ['2026-12-02', undefined]);
+});
+
+test('works out a holding\'s type and region from its market and currency', () => {
+	assert.deepEqual(autoTags(VOLVO), { type: 'Stock', sector: 'Not set', region: 'Sweden' });
+	assert.equal(autoTags({ ...VOLVO, fx_epic: 'CS.D.USDSEK.CFD.IP' }).region, 'North America');
+	assert.equal(autoTags({ ...VOLVO, fx_epic: 'X', fx_name: 'EUR/SEK' }).region, 'Europe');
+	assert.deepEqual(autoTags({ ...VOLVO, epic: '', value: 1 }), { type: 'Fund', sector: 'Not set', region: 'Not set' });
+	// A picked tag wins.
+	const e = { accounts: [], holdings: [{ ...VOLVO, account: '', region: 'Global' }] } as unknown as Economy;
+	assert.equal(pieces(e, PRICES)[0].region, 'Global');
+});
+
+test('monthly change takes the savings off and skips accounts not noted both months', () => {
+	const e = {
+		accounts: [{ name: 'ISK', kind: 'investment', balance: 0, monthly: 1000 }],
+		history: [
+			{ month: '2026-10', balances: { ISK: 100000 } },
+			{ month: '2026-11', balances: { ISK: 103000, New: 50000 } },
+			{ month: '2027-01', balances: { ISK: 103000, New: 55000 } }
+		]
+	} as unknown as Economy;
+	const rows = monthlyChange(e, ['ISK', 'New']);
+	assert.deepEqual(rows[0], { month: '2026-11', change: 2000, pct: 0.02 });
+	// Two months' savings off ISK over the gap; New counts from when it was noted.
+	assert.equal(rows[1].change, 0 - 2000 + 5000);
 });

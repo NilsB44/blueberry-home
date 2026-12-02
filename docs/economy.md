@@ -47,5 +47,9 @@ To revoke access, delete the key on OKX.
 - Holdings and accounts have an optional type, sector and region from fixed lists. A holding's type
   is filled in from IG's market type when picked. An account's tags describe its rest, or the whole
   account when no holdings count toward it (OKX as Crypto, Trine as Lending).
+- Unpicked tags are worked out: a holding on IG is a Stock, one valued by hand a Fund; priced in
+  SEK it's Sweden, USD North America, EUR/GBP/CHF Europe, NOK/DKK Nordics.
+- The Analysis tab's *Month by month* shows each month's change in the chosen accounts from the
+  monthly notes, with the accounts' monthly savings taken off, and the average month.
 - The Analysis tab splits everything owned (loans left out), or one account, by account, holding,
   type, sector or region. Hover or tap a part to see its share and what is in it.

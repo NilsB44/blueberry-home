@@ -4,6 +4,7 @@
 	import {
 		chart,
 		current,
+		autoTags,
 		heldValue,
 		historyOf,
 		isoDate,
@@ -280,13 +281,13 @@
 	</div>
 {/snippet}
 
-{#snippet tagFields(t: Tags, hint: string)}
+{#snippet tagFields(t: Tags, hint: string, auto: Tags = {})}
 	<div class="grid">
 		{#each [['Type', 'type', TYPES], ['Sector', 'sector', SECTORS], ['Region', 'region', REGIONS]] as const as [label, key, list]}
 			<label>
 				{label}
 				<select bind:value={t[key]}>
-					<option value="">not set</option>
+					<option value="">{auto[key] && auto[key] !== 'Not set' ? `auto: ${auto[key]}` : 'not set'}</option>
 					{#each list as v}<option value={v}>{v}</option>{/each}
 				</select>
 			</label>
@@ -497,7 +498,7 @@
 							</button>
 						{/each}
 					{/if}
-					{@render tagFields(d, 'For the analysis tab.')}
+					{@render tagFields(d, 'For the analysis tab. Auto is worked out from its market and currency.', autoTags(d))}
 					<details>
 						<summary class="muted small">More: scale and price alert</summary>
 						<div class="grid">
