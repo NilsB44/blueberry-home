@@ -6,7 +6,6 @@ the API only checks the shape and size and stores it.
 """
 
 import logging
-from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 
@@ -149,8 +148,10 @@ class LifeGoal(BaseModel):
     target: float = Field(default=1, gt=0, le=1e9)
     unit: Annotated[str, Field(max_length=20)] = ""
     steps: list[Step] = Field(default_factory=list, max_length=50)
-    # Done is the books read this year on Goodreads, counted when the goals page opens.
+    # Done is the books on the Goodreads read shelf that aren't in seen, the titles that were
+    # there when the goal was first counted. Counted when the goals page opens.
     goodreads: bool = False
+    seen: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=1000)
     added: date
     deadline: date | None = None
 
@@ -200,33 +201,24 @@ class PriceHistory(BaseModel):
 
 class Reading(BaseModel):
     configured: bool
-    this_year: int = 0
-    # Books read in each year, for goals with a deadline in another year.
-    by_year: dict[int, int] = {}
-    recent: list[str] = []
+    # The titles on the read shelf, most recently read first.
+    titles: list[str] = []
 
 
 @router.get("/goodreads")
 def get_reading(user: OwnerUser, db: DbSession) -> Reading:
-    """Books read this year, from the owner's Goodreads read shelf."""
+    """The books on the owner's Goodreads read shelf."""
     row = db.get(EconomyData, user.id)
     user_id = Economy.model_validate_json(row.data).goodreads_id if row else None
     if not user_id:
         return Reading(configured=False)
     try:
         with goodreads.make_client() as client:
-            books = goodreads.books_read(client, user_id)
+            titles = goodreads.books_read(client, user_id)
     except goodreads.GoodreadsError as e:
         log.warning("Goodreads shelf %s: %s", user_id, e)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
-    dated = sorted((b for b in books if b.read), key=lambda b: b.read)
-    by_year = Counter(b.read.year for b in dated)
-    return Reading(
-        configured=True,
-        this_year=by_year[date.today().year],
-        by_year=dict(by_year),
-        recent=[b.title for b in dated[-5:]][::-1],
-    )
+    return Reading(configured=True, titles=titles)
 
 
 @router.get("/prices")

@@ -1,13 +1,13 @@
 <script lang="ts">
 	/** Goals outside money: a count like books read of 20, or a list of steps. Easiest first. */
 	import { api } from '#lib/api.ts';
-	import { AREAS, goodreadsId, isoDate, lifeProgress, pace, type Economy, type LifeGoal } from '#lib/economy.ts';
+	import { AREAS, countShelf, goodreadsId, isoDate, lifeProgress, pace, type Economy, type LifeGoal } from '#lib/economy.ts';
 
 	let { e }: { e: Economy } = $props();
 	const goals = $derived(e.life);
 
-	// Goodreads goals count the books read this year, asked for when the page opens.
-	type Reading = { configured: boolean; this_year: number; by_year: Record<string, number>; recent: string[] };
+	// Goodreads goals count the books added to the read shelf, asked for when the page opens.
+	type Reading = { configured: boolean; titles: string[] };
 	let reading = $state<Reading | null>(null);
 	let readingError = $state('');
 	let link = $state('');
@@ -15,15 +15,11 @@
 		try {
 			reading = await api<Reading>('/economy/goodreads');
 			readingError = '';
-			if (reading.configured) for (const g of e.life) if (g.goodreads) g.done = booksFor(g, reading);
+			if (reading.configured) for (const g of e.life) if (g.goodreads) countShelf(g, reading.titles);
 		} catch (err) {
 			readingError = (err as Error).message;
 		}
 	}
-	// Books read in the deadline's year (this year when there is none).
-	const booksFor = (g: LifeGoal, r: Reading) =>
-		r.by_year[g.deadline?.slice(0, 4) ?? String(new Date().getFullYear())] ?? 0;
-
 	let asked = false;
 	$effect(() => {
 		if (!asked && e.goodreads_id && e.life.some((g) => g.goodreads)) (asked = true), countBooks();
@@ -162,10 +158,10 @@
 		{#if g.goodreads}
 			{#if readingError}
 				<p class="error">{readingError}</p>
-			{:else if reading?.recent.length}
-				<p class="muted small">Latest: {reading.recent.join(', ')}</p>
+			{:else if reading?.titles.length}
+				<p class="muted small">Latest on your shelf: {reading.titles.slice(0, 5).join(', ')}</p>
 			{/if}
-			<p class="muted small">Counted from Goodreads each time you open this page.</p>
+			<p class="muted small">Counts the books you add to your Goodreads Read shelf after setting the goal.</p>
 		{/if}
 		<p class="muted small">Set {longDate(g.added)}.</p>
 	</div>
