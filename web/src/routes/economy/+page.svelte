@@ -4,6 +4,7 @@
 	import {
 		chart,
 		current,
+		historyOf,
 		isoDate,
 		byAccount,
 		judge,
@@ -14,6 +15,7 @@
 		sek,
 		subscriptionsPerMonth,
 		totalOf,
+		trend,
 		valueHistory,
 		valueOf,
 		type Economy,
@@ -287,9 +289,16 @@
 		{#if eco.error}<p class="error">{eco.error}</p>{/if}
 
 		{#if tab === 'Overview'}
+			{@const nh = historyOf({ name: '', kind: 'net_worth', target: 0, accounts: [] }, e)}
 			<div class="card stack">
 				<p class="muted small">Net worth</p>
 				<p class="big">{sek(netWorth(e.accounts))}</p>
+				{#if nh.length > 1}
+					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Net worth by month">
+						<polyline points={trend(nh.map((x) => x.value))} />
+					</svg>
+					<div class="row muted small"><span>{nh[0].month}</span><span class="saved">{nh.at(-1)!.month}</span></div>
+				{/if}
 				{#if assets(e) > 0}
 					<div class="split" role="img" aria-label="What you own, by kind">
 						{#each KINDS as k}

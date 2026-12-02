@@ -29,6 +29,8 @@ class FakeIg:
         self.requests = 0
         # The daily close, for markets whose snapshot has no bid and offer.
         self.closes: dict[str, tuple[float, float]] = {}
+        # More snapshot fields per market, like the day's change.
+        self.snapshots: dict[str, dict] = {}
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "www.elprisetjustnu.se":
@@ -51,6 +53,7 @@ class FakeIg:
                             "bid": self.quotes[e][0],
                             "offer": self.quotes[e][1],
                             "marketStatus": "EDITS_ONLY",
+                            **self.snapshots.get(e, {}),
                         },
                     }
                     for e in asked
@@ -194,6 +197,15 @@ def test_a_market_without_a_price_is_named_in_the_error(admin_client, ig):
     r = admin_client.post("/api/economy/prices/check").json()
     assert list(r["prices"][BTC].values()) == [89_100.0] and r["error"] == ""
     del ig.closes[BTC]
+
+    # Without a close either (no share data subscription), the day's change gives the last price.
+    ig.snapshots[BTC] = {"netChange": 4.5, "percentageChange": 1.5, "high": 310, "low": 290}
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert r["error"] == "" and list(r["prices"][BTC].values()) == [304.5]
+    ig.snapshots[BTC] = {"netChange": 0, "percentageChange": 0, "high": 310, "low": 290}
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert list(r["prices"][BTC].values()) == [300.0]
+    del ig.snapshots[BTC]
 
     # Fixed: the next check clears the error.
     ig.quotes[BTC] = (90_000.0, 90_100.0)
