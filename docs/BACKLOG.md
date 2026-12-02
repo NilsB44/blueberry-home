@@ -22,23 +22,7 @@ SSH to the Pi first for the Pi steps: `ssh hub`, then `cd ~/hub`.
 
 Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 
-## 2. OKX balance (read-only key)
-
-Full steps in [economy.md](economy.md):
-
-1. OKX web: **Profile → API → Create API key**, permission **Read** only, bound to your home's
-   public IP.
-2. On the Pi, add to `~/hub/.env`:
-   ```
-   HUB_OKX_API_KEY=...
-   HUB_OKX_SECRET_KEY=...
-   HUB_OKX_PASSPHRASE=...
-   ```
-   (Account at www.okx.com rather than my.okx.com? Also `HUB_OKX_BASE_URL=https://www.okx.com`.)
-3. `chmod 600 .env && docker compose up -d`
-4. Name an account with **OKX** in it on the Economy page and press **Update from OKX**.
-
-## 3. IG prices for Holdings
+## 2. IG prices for Holdings
 
 1. IG: **My Account → Settings → API keys**, make a key for the **demo** account.
 2. On the Pi, add to `~/hub/.env`, then `docker compose up -d`:
@@ -52,7 +36,7 @@ Full steps in [economy.md](economy.md):
    EUR markets also pick USD/SEK or EUR/SEK), then **Check prices now**.
 4. A value about 100 times too big means IG quotes it in cents or öre: set its **Scale** to `0.01`.
 
-## 4. Mailbox for Hemnet, Booli and Prisjakt alerts
+## 3. Mailbox for Hemnet, Booli and Prisjakt alerts
 
 1. Make a new Gmail account just for the hub.
 2. Turn on 2-step verification, then make an app password at
@@ -63,7 +47,7 @@ Full steps in [economy.md](economy.md):
 4. When one alert of each has arrived: open it in Gmail, **⋮ → Download message**, and upload
    the three `.eml` files in the project chat, so the parser is built on real mails.
 
-## 5. Optional: decide on bank import (Enable Banking)
+## 4. Optional: decide on bank import (Enable Banking)
 
 Bank balances could be fetched through Enable Banking (PSD2), but only cash, and BankID consent
 has to be renewed every 90 to 180 days. Decide yes or no; no means banks stay typed in by hand.
