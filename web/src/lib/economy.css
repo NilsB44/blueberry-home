@@ -67,6 +67,15 @@
 	gap: 0.4rem;
 	align-items: center;
 }
+/* A short field for a subscription's icon, beside its name. */
+.econ .icon-in {
+	flex: 0 0 6.5rem;
+	min-width: 0;
+}
+.econ .row > input:not(.icon-in) {
+	flex: 1;
+	min-width: 0;
+}
 /* The name gets its own row so the fields stay usable on a phone. */
 .econ .line > :first-child {
 	grid-column: 1 / -1;

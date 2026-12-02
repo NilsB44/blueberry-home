@@ -17,8 +17,11 @@
 		valueHistory,
 		valueOf,
 		type Economy,
-		type Holding
+		type Holding,
+		ICONS,
+		KIND_ICON
 	} from '#lib/economy.ts';
+	import EntryIcon from '#lib/EntryIcon.svelte';
 	import { useEconomy, type PriceHistory } from '#lib/economyStore.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -118,7 +121,7 @@
 		acct!.tried = true;
 		if (accountMissing(acct!.d).length) return;
 		const d = $state.snapshot(acct!.d);
-		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate());
+		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate()), (d.icon = d.icon?.trim() || null);
 		if (acct!.i === null) e!.accounts.push(d);
 		else e!.accounts[acct!.i] = d;
 		acct = null;
@@ -152,6 +155,13 @@
 				</select>
 			</label>
 			<label>
+				Icon
+				<span class="row">
+					<EntryIcon icon={d.icon} fallback={KIND_ICON[d.kind]} />
+					<input bind:value={d.icon} maxlength="100" list="icons" placeholder="Emoji or website, like avanza.se" />
+				</span>
+			</label>
+			<label>
 				{d.kind === 'loan' ? 'Owed today (SEK)' : 'Balance today (SEK)'}
 				<input type="number" step="any" bind:value={d.balance} />
 			</label>
@@ -183,6 +193,13 @@
 {/snippet}
 
 <section class="econ">
+	<!-- The icon picker's choices: the built-in ones, then any other icon already used here. -->
+	<datalist id="icons">
+		{#each ICONS as o}<option value={o.value}>{o.label}</option>{/each}
+		{#if e}
+			{#each [...new Set([...e.accounts, ...e.subscriptions].map((x) => x.icon?.trim()))].filter((v) => v && !ICONS.some((o) => o.value === v)) as v}<option value={v}></option>{/each}
+		{/if}
+	</datalist>
 	<div class="row">
 		<h1>Economy</h1>
 		<span class="muted small saved">{eco.saved}</span>
@@ -235,6 +252,7 @@
 				{#each e.accounts as a, i (i)}
 					{#if acct?.i === i}{@render accountForm()}{:else}
 						<div class="item">
+							<EntryIcon icon={a.icon} fallback={KIND_ICON[a.kind]} />
 							<span class="grow">
 								{a.name} <span class="muted small">· {KINDS.find((k) => k.id === a.kind)?.label}</span>
 								{#if a.monthly}<br /><span class="muted small">
@@ -405,7 +423,11 @@
 			<div class="card stack">
 				{#each e.subscriptions as s, i (i)}
 					<div class="line">
-						<input bind:value={s.name} maxlength="60" placeholder="Name" aria-label="Name" />
+						<span class="row">
+							<EntryIcon icon={s.icon} fallback="🔁" />
+							<input bind:value={s.name} maxlength="60" placeholder="Name" aria-label="Name" />
+							<input class="icon-in" bind:value={s.icon} maxlength="100" list="icons" placeholder="Icon" aria-label="Icon: emoji or website" />
+						</span>
 						<input type="number" min="0" step="any" bind:value={s.price} aria-label="Price" />
 						<select bind:value={s.period} aria-label="Per">
 							<option value="month">a month</option>

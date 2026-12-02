@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # Shared files (shared/ and home/<user id>/). Put this on the SSD on the Pi.
     files_dir: Path = Path("./data/files")
     max_upload_mb: int = 8192
+    # Account and subscription logos, fetched once by website and kept here.
+    logos_dir: Path = Path("./data/logos")
     # The repository's docs, copied into the owner's My files/Project on start. The Docker image
     # puts them here; in development the folder doesn't exist and nothing is copied.
     project_docs_dir: Path = Path("./project-docs")
