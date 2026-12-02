@@ -225,11 +225,23 @@ export function progress(goal: Goal, now: number) {
 }
 
 /** The month `months` after today's, as "March 2029". */
-export const monthName = (months: number, today = new Date()) =>
+export const monthName = (months: number, today = new Date(), month: 'long' | 'short' = 'long') =>
 	new Date(today.getFullYear(), today.getMonth() + months, 1).toLocaleDateString('en-GB', {
-		month: 'long',
+		month,
 		year: 'numeric'
 	});
+
+/** Order by when expected: reached first, then soonest, never last. */
+export const soonest = (a: number | null, b: number | null) =>
+	a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
+
+/** Order goals easiest first: most done first, then soonest expected. */
+export const easiest = (a: { done: number; reached: number | null }, b: { done: number; reached: number | null }) =>
+	b.done - a.done || soonest(a.reached, b.reached);
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** A short amount for chart labels: "100K kr", "1.2M kr". */
+export const short = (n: number) => `${compact.format(Math.round(n))} kr`;
 
 /** "2 years 4 months", "5 months", "now". */
 export function span(months: number) {

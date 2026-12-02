@@ -7,6 +7,8 @@
 		historyOf,
 		label,
 		pick,
+		short,
+		easiest,
 		isoDate,
 		judge,
 		KINDS,
@@ -145,7 +147,7 @@
 		const top = Math.max(target, ...points) * 1.05 || 1;
 		const bottom = Math.min(0, ...points);
 		const y = (v: number) => 100 - ((v - bottom) / (top - bottom)) * 100;
-		return { line: points.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' '), target: y(target) };
+		return { line: points.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' '), target: y(target), top, bottom };
 	}
 
 	// The accounts, plus an extra monthly amount invested, in an account of its own.
@@ -462,12 +464,30 @@
 							<span class="no">Not within 50 years</span> <span class="muted small">at this saving and return</span>
 						{/if}
 					</p>
-					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Projection">
-						<line class="target" x1="0" x2="300" y1={p.target} y2={p.target} />
-						<polyline points={p.line} />
-						{#if p.dot}<line class="when" x1={p.dot} x2={p.dot} y1="0" y2="100" />{/if}
-					</svg>
-					<div class="row muted small"><span>Today</span><span class="saved">{monthName(p.months)}</span></div>
+					<div class="plot">
+						<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Projection">
+							<line class="gridline" x1="0" x2="300" y1="0" y2="0" />
+							<line class="gridline" x1="0" x2="300" y1="50" y2="50" />
+							<line class="gridline" x1="0" x2="300" y1="100" y2="100" />
+							<line class="target" x1="0" x2="300" y1={p.target} y2={p.target} />
+							<polyline points={p.line} />
+							{#if p.dot}<line class="when" x1={p.dot} x2={p.dot} y1="0" y2="100" />{/if}
+						</svg>
+						{#each [0, 50, 100] as at}
+							<span class="axis" style:top="{at}%">{short(p.top - ((p.top - p.bottom) * at) / 100)}</span>
+						{/each}
+						<span class="tag goal-tag" style:top="{p.target}%">Goal {short(g.target)}</span>
+						{#if p.dot}
+							<span class="tag when-tag" style:left="{Math.min(80, Math.max(20, p.dot / 3))}%">
+								{monthName(p.reached!, undefined, 'short')}
+							</span>
+						{/if}
+					</div>
+					<div class="ticks muted small">
+						{#each [0, 1, 2, 3] as k}
+							<span>{k ? monthName(Math.round((p.months * k) / 3), undefined, 'short') : 'Today'}</span>
+						{/each}
+					</div>
 					<p class="muted small">
 						Projected with {e.growth.return_pct}% a year{g.kind === 'dividends' ? ` and a ${e.growth.dividend_pct}% yield` : ''}
 						and today's monthly {g.kind === 'debt' ? 'payoffs' : 'savings'}. Try other numbers under What if.
@@ -491,8 +511,14 @@
 				</div>
 			{:else}
 				<div class="card stack">
-					{#each e.goals as g, i (i)}
-						{@const p = plan(g, e)}
+					{#each e.goals
+						.map((g, i) => ({ g, i, p: plan(g, e!) }))
+						.sort((a, b) =>
+							easiest(
+								{ done: progress(a.g, a.p.now), reached: a.p.reached },
+								{ done: progress(b.g, b.p.now), reached: b.p.reached }
+							)
+						) as { g, i, p } (i)}
 						<button type="button" class="option goal" onclick={() => ((goal = i), (draft = null))}>
 							<span class="row">
 								<span>{label(g)}</span>
@@ -884,6 +910,44 @@
 	.goal {
 		display: grid;
 		gap: 0.4rem;
+	}
+	/* The goal chart: amounts on the left, labels over the plot. */
+	.plot {
+		position: relative;
+		margin: 0.6rem 0 0 3.6rem;
+	}
+	.axis {
+		position: absolute;
+		left: -3.6rem;
+		width: 3.2rem;
+		text-align: right;
+		transform: translateY(-50%);
+		font-size: 0.72rem;
+		color: var(--muted);
+	}
+	.tag {
+		position: absolute;
+		font-size: 0.75rem;
+		white-space: nowrap;
+	}
+	.goal-tag {
+		right: 0;
+		transform: translateY(-120%);
+		color: var(--muted);
+	}
+	.when-tag {
+		top: 0;
+		transform: translate(-50%, -100%);
+		color: var(--good);
+	}
+	.ticks {
+		display: flex;
+		justify-content: space-between;
+		margin-left: 3.6rem;
+		font-size: 0.75rem;
+	}
+	.gridline {
+		stroke: var(--border);
 	}
 	.picks {
 		display: flex;
