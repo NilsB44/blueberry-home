@@ -63,6 +63,8 @@
 		if (hold === null) e!.holdings.push(d);
 		else e!.holdings[hold] = d;
 		(draft = null), (finding = null);
+		// A new holding, or a changed Yahoo symbol, is looked up now rather than next month.
+		eco.lookUp(e!);
 	}
 
 	// IG's market types that say what a holding is, for its type when the market is picked.
@@ -498,7 +500,17 @@
 							</button>
 						{/each}
 					{/if}
-					{@render tagFields(d, 'For the analysis tab. Auto is worked out from its market and currency.', autoTags(d))}
+					{@render tagFields(d, 'For the analysis tab. Auto is worked out from Yahoo Finance and its currency.', autoTags(d))}
+					<label>
+						Yahoo Finance symbol
+						<input bind:value={d.yahoo} maxlength="24" placeholder="found by name when saved" />
+						<span class="muted small">
+							{#if d.found?.name}
+								{d.found.name}{d.found.sector ? ` · ${d.found.sector}` : ''} · {d.found.dividend_pct}% dividend a year · checked {d.found.month}.
+							{/if}
+							Wrong company? Type its symbol from finance.yahoo.com, like COR or VOLV-B.ST.
+						</span>
+					</label>
 					<details>
 						<summary class="muted small">More: scale and price alert</summary>
 						<div class="grid">

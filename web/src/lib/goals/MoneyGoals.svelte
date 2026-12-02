@@ -208,7 +208,10 @@
 		<h2>Assumptions</h2>
 		<div class="grid">
 			<label>Yearly return (%) <input type="number" min="-50" max="100" step="any" bind:value={e.growth.return_pct} /></label>
-			<label>Dividend yield (%) <input type="number" min="0" max="100" step="any" bind:value={e.growth.dividend_pct} /></label>
+			<label>
+				Dividend yield (%) <input type="number" min="0" max="100" step="any" bind:value={e.growth.dividend_pct} />
+				{#if e.holdings.some((h) => h.found)}<span class="muted small">Set from your holdings' dividends (Yahoo Finance) when prices load.</span>{/if}
+			</label>
 		</div>
 		<p class="muted small">
 			The return grows Investments and Pension accounts, with dividends reinvested. Other accounts grow only by

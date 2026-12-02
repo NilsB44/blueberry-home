@@ -16,7 +16,7 @@ from sqlmodel import select
 
 from app.auth.deps import CurrentUser, DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy import goodreads, logos, okx, prices
+from app.modules.economy import goodreads, logos, okx, prices, yahoo
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.trading import watcher as ig
 
@@ -126,6 +126,23 @@ class Snapshot(BaseModel):
 Epic = Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9._-]*$")]
 
 
+# Yahoo Finance's symbol for a holding, like COR or VOLV-B.ST.
+Symbol = Annotated[str, Field(max_length=24, pattern=r"^[A-Za-z0-9.^=_-]*$")]
+
+
+class Found(BaseModel):
+    """What Yahoo Finance says a holding is (see yahoo.py)."""
+
+    symbol: Symbol
+    name: Annotated[str, Field(max_length=100)] = ""
+    type: Tag = ""
+    sector: Tag = ""
+    # The last year's dividends as % of the price.
+    dividend_pct: float = Field(default=0, ge=0, le=100)
+    # The month it was looked up (YYYY-MM), so it is asked again next month.
+    month: Annotated[str, Field(max_length=7)] = ""
+
+
 class Holding(BaseModel):
     """A share, index or coin valued every day from IG's price (see prices.py), or a fund IG
     doesn't have, valued by hand."""
@@ -135,6 +152,9 @@ class Holding(BaseModel):
     epic: Epic
     # SEK, typed by hand, when there is no epic.
     value: Positive = 0
+    # Yahoo Finance's symbol, found by name the first time and correctable; and what it says.
+    yahoo: Symbol = ""
+    found: Found | None = None
     type: Tag = ""
     sector: Tag = ""
     region: Tag = ""
@@ -287,6 +307,20 @@ def okx_balance(user: OwnerUser) -> OkxBalance:
         return OkxBalance(**okx.balance())
     except okx.OkxError as e:
         raise HTTPException(503 if not okx.configured() else 502, str(e)) from e
+
+
+class Lookup(BaseModel):
+    name: Name
+    symbol: Symbol = ""
+
+
+@router.post("/lookup")
+def look_up(body: Lookup, user: OwnerUser) -> Found:
+    """What Yahoo Finance says a holding is: by its symbol, or its best match for the name."""
+    try:
+        return Found(**yahoo.look_up(body.name, body.symbol))
+    except yahoo.YahooError as e:
+        raise HTTPException(502, str(e)) from e
 
 
 @router.get("/logo/{domain}")
