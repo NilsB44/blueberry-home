@@ -35,3 +35,6 @@ Key moments in the project, oldest first. Add a line when something significant 
   website's logo is fetched once through DuckDuckGo's icon service and cached in data/logos, so
   no brand logos are committed to the public repo. Decided against a separate icon library in
   Files: icons already used are offered again in the picker.
+- 2026-12-02 CodeQL flagged 3 world-readable files. The Wi-Fi device list and the Pi security
+  report are now owner-only (0600, owned like data/api). Uploaded shared files stay 0644 on
+  purpose so Samba and Jellyfin can read them; that alert is dismissed as won't fix.

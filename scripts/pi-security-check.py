@@ -405,7 +405,12 @@ def main() -> None:
     fd, tmp = tempfile.mkstemp(dir=args.output.parent, prefix=".host-security-")
     with os.fdopen(fd, "w") as f:
         json.dump(report, f, indent=2)
-    os.chmod(tmp, 0o644)
+    # Run as root: hand the report to the owner of the hub's data folder (the hub's app
+    # user) and keep it from everyone else, since it lists the Pi's weak spots.
+    folder = args.output.parent.stat()
+    if os.geteuid() == 0:
+        os.chown(tmp, folder.st_uid, folder.st_gid)
+    os.chmod(tmp, 0o600)
     os.replace(tmp, args.output)
     worst = max(
         (c["status"] for c in report["checks"]),

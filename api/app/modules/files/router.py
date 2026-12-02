@@ -223,6 +223,8 @@ async def upload(request: Request, root: Root, name: str, path: str = "") -> Ent
                 out.write(chunk)
         target = free_name(folder, name)
         os.replace(tmp, target)
+        # World-readable on purpose: these are the shared files, and Samba and Jellyfin read
+        # them as other users (docs/files.md, docs/media.md). mkstemp alone would leave 0600.
         os.chmod(target, 0o644)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
