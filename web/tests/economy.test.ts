@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -358,4 +358,24 @@ test('monthly change takes the savings off and skips accounts not noted both mon
 	assert.deepEqual(rows[0], { month: '2026-11', change: 2000, pct: 0.02 });
 	// Two months' savings off ISK over the gap; New counts from when it was noted.
 	assert.equal(rows[1].change, 0 - 2000 + 5000);
+});
+
+test('the dividend yield weighs each holding by its value, the rest of growing accounts paying none', () => {
+	const found = { symbol: 'V', name: 'Volvo', type: 'Stock', sector: 'Industrials', dividend_pct: 2, month: '2026-12' };
+	const e = {
+		accounts: [
+			{ name: 'ISK', kind: 'investment', balance: 56000, rest: 28000 },
+			{ name: 'Bank', kind: 'cash', balance: 100000 }
+		],
+		holdings: [{ ...VOLVO, account: 'ISK' }]
+	} as unknown as Economy;
+	assert.equal(dividendYield(e, PRICES, '2026-12-02'), null);
+	e.holdings[0].found = found;
+	// 28 000 of 56 000 in a 2% payer; the bank account doesn't grow, so it doesn't count.
+	assert.equal(dividendYield(e, PRICES, '2026-12-02'), 1);
+	assert.equal(pieces(e, PRICES, '2026-12-02')[0].sector, 'Industrials');
+	// Asked again next month, or when the symbol is changed.
+	assert.equal(toLookUp(e.holdings, '2026-12-20').length, 0);
+	assert.equal(toLookUp(e.holdings, '2027-01-01').length, 1);
+	assert.equal(toLookUp([{ ...e.holdings[0], yahoo: 'VOLV-B.ST' }], '2026-12-20').length, 1);
 });

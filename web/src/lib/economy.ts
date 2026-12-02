@@ -61,10 +61,15 @@ export type Snapshot = { month: string; balances: Record<string, number> };
 // A share, index or coin priced daily from IG. epic: IG's id for its market. cost: SEK paid for all of it.
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
 // (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
+// What Yahoo Finance says a holding is, and the month it was asked (YYYY-MM), to ask again next month.
+export type Found = { symbol: string; name: string; type: string; sector: string; dividend_pct: number; month: string };
 // value: SEK, typed by hand, for one IG can't price (most funds); then epic is ''.
+// yahoo: its Yahoo Finance symbol, found by name the first time; found: what Yahoo said.
 export type Holding = Tags & {
 	name: string;
 	value?: number;
+	yahoo?: string;
+	found?: Found | null;
 	epic: string;
 	quantity: number;
 	cost: number;
@@ -514,9 +519,26 @@ const FX_REGION: [RegExp, string][] = [
 export function autoTags(h: Holding): Required<Tags> {
 	const fx = `${h.fx_epic} ${h.fx_name ?? ''}`.toUpperCase();
 	const region = !h.epic ? 'Not set' : !h.fx_epic ? 'Sweden' : (FX_REGION.find(([re]) => re.test(fx))?.[1] ?? 'Not set');
-	return { type: h.epic ? 'Stock' : 'Fund', sector: 'Not set', region };
+	return { type: h.found?.type || (h.epic ? 'Stock' : 'Fund'), sector: h.found?.sector || 'Not set', region };
 }
-export type Piece = { name: string; account: string; value: number; type: string; sector: string; region: string };
+
+/** The holdings to ask Yahoo Finance about this month: never asked, asked in an earlier month,
+ * or whose symbol was changed since. */
+export const toLookUp = (holdings: Holding[], today = isoDate()) =>
+	holdings.filter((h) => !h.found || h.found.month !== today.slice(0, 7) || (h.yahoo && h.yahoo !== h.found.symbol));
+
+/** The dividend yield, in %, of the accounts that grow (investments and pensions), from what Yahoo
+ * says each holding in them pays: 50% in a 2% payer and the rest in nothing is 1%. null until a
+ * holding has been looked up, so the yield typed on the goals page stays. */
+export function dividendYield(e: Economy, prices: Prices, today = isoDate()) {
+	if (!e.holdings.some((h) => h.found)) return null;
+	const grows = new Set(e.accounts.filter((a) => GROWS.includes(a.kind)).map((a) => a.name));
+	const list = pieces(e, prices, today).filter((p) => grows.has(p.account));
+	const total = list.reduce((s, p) => s + p.value, 0);
+	return total > 0 ? Math.round((list.reduce((s, p) => s + p.value * p.dividend, 0) / total) * 100) / 100 : null;
+}
+// dividend: % a year it pays, from Yahoo; 0 for an account's rest.
+export type Piece = { name: string; account: string; value: number; type: string; sector: string; region: string; dividend: number };
 
 /** Everything owned, in SEK today, as holdings and each account's part they don't cover, with
  * their tags. Loans are left out: this is what the money is in, not what is owed. */
@@ -526,12 +548,12 @@ export function pieces(e: Economy, prices: Prices, today = isoDate()): Piece[] {
 	for (const h of e.holdings) {
 		const value = valueOf(h, prices);
 		const name = e.accounts.some((a) => a.name === h.account && a.kind !== 'loan') ? h.account : 'No account';
-		if (value) out.push({ name: h.name, account: name, value, ...tag(h, autoTags(h)) });
+		if (value) out.push({ name: h.name, account: name, value, ...tag(h, autoTags(h)), dividend: h.found?.dividend_pct ?? 0 });
 	}
 	for (const a of e.accounts.filter((a) => a.kind !== 'loan')) {
 		const held = out.filter((p) => p.account === a.name).reduce((s, p) => s + p.value, 0);
 		const value = current(a, today) - held;
-		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, { type: KIND_TYPE[a.kind] }) });
+		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, { type: KIND_TYPE[a.kind] }), dividend: 0 });
 	}
 	return out;
 }

@@ -1,6 +1,6 @@
 /** The owner's economy, loaded and saved the same way by the economy and goals pages. */
 import { api } from './api.ts';
-import { pick, project, record, syncAccounts, type Economy, type Prices } from './economy.ts';
+import { dividendYield, isoDate, pick, project, record, syncAccounts, toLookUp, type Economy, type Found, type Prices } from './economy.ts';
 import { session } from './session.svelte.ts';
 
 export type PriceHistory = { prices: Prices; ig_configured: boolean; error: string };
@@ -17,8 +17,31 @@ export function useEconomy() {
 		async loadPrices(request: Promise<PriceHistory>) {
 			s.ph = await request;
 			if (s.e && syncAccounts(s.e, s.ph.prices)) record(s.e);
-		}
+			if (s.e) await s.lookUp(s.e);
+		},
+		// Once a month, what Yahoo Finance says each holding is, one at a time; then the goals'
+		// dividend yield from them. A failed lookup keeps what was found before, until next month.
+		lookUp
 	});
+
+	async function lookUp(e: Economy) {
+		for (const h of toLookUp(e.holdings)) {
+			try {
+				const f = await api<Found>('/economy/lookup', {
+					method: 'POST',
+					body: JSON.stringify({ name: h.market_name || h.name, symbol: h.yahoo || '' }),
+					headers: { 'content-type': 'application/json' }
+				});
+				(h.found = { ...f, month: isoDate().slice(0, 7) }), (h.yahoo = f.symbol);
+			} catch (err) {
+				console.warn(`Yahoo lookup for ${h.name}:`, (err as Error).message);
+				const none = { symbol: h.yahoo || '', name: '', type: '', sector: '', dividend_pct: 0 };
+				h.found = { ...(h.found ?? none), symbol: h.yahoo || h.found?.symbol || '', month: isoDate().slice(0, 7) };
+			}
+		}
+		const y = dividendYield(e, s.ph.prices);
+		if (y !== null && y !== e.growth.dividend_pct) e.growth.dividend_pct = y;
+	}
 	let last = '';
 
 	$effect(() => {

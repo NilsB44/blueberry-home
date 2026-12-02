@@ -48,3 +48,8 @@ Key moments in the project, oldest first. Add a line when something significant 
   (IG gives neither); no chart library, the donut is plain SVG. Accounts now keep a typed "rest"
   beside their IG-priced holdings so the Overview balance follows share prices, and funds IG can't
   price are holdings with a typed value.
+- 2026-12-02 Analysis follow-ups: type and region are worked out (region from the currency a
+  holding is priced in), and a month-by-month card shows each month's change, savings taken off.
+  Sector and dividend yield come from Yahoo Finance once a month, Nils's choice over picking them
+  by hand, accepting that Yahoo's unofficial endpoints may break. The goals' dividend yield is now
+  the value-weighted yield of the holdings instead of a fixed 3%.

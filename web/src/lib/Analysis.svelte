@@ -24,6 +24,8 @@
 	const accounts = $derived([...new Set(all.map((p) => p.account))]);
 	const list = $derived(scope ? all.filter((p) => p.account === scope) : all);
 	const total = $derived(list.reduce((s, p) => s + p.value, 0));
+	// SEK a year in dividends, from what Yahoo Finance says each holding pays.
+	const dividends = $derived(list.reduce((s, p) => s + (p.value * p.dividend) / 100, 0));
 	const parts = $derived(slices(list, by));
 	// Where each part starts around the ring, out of 100, clockwise from the top.
 	const starts = $derived(parts.map((_, i) => parts.slice(0, i).reduce((s, p) => s + p.share * 100, 0)));
@@ -120,13 +122,16 @@
 									<span class="grow">{x.name}{#if !scope && by !== 'account'} <span class="muted">· {x.account}</span>{/if}</span>
 									<span class="num">{sek(x.value)} · {pct(x.value / total)}</span>
 								</div>
-								<span class="muted">{x.type} · {x.sector} · {x.region}</span>
+								<span class="muted">{x.type} · {x.sector} · {x.region}{x.dividend ? ` · ${x.dividend}% dividend` : ''}</span>
 							</div>
 						{/each}
 					</div>
 				{/if}
 			{/each}
 		</div>
+		{#if dividends > 0}
+			<p>Dividends about <strong>{sek(dividends)}</strong> a year <span class="muted small">· a {pct(dividends / total)} yield on all of it</span></p>
+		{/if}
 		<p class="muted small">
 			Shares of {scope ? scope : 'everything you own, loans left out'}. Set each holding's and account's type, sector and
 			region in its form; an account's part not in its holdings is shown as “the rest”.

@@ -53,3 +53,15 @@ To revoke access, delete the key on OKX.
   monthly notes, with the accounts' monthly savings taken off, and the average month.
 - The Analysis tab splits everything owned (loans left out), or one account, by account, holding,
   type, sector or region. Hover or tap a part to see its share and what is in it.
+
+## Yahoo Finance (sector and dividends)
+
+Once a month, when the economy or goals page opens, each holding is looked up on Yahoo Finance
+(by its IG market name the first time, then by the symbol found, which you can correct in the
+holding form). That fills in its type and sector when you haven't picked them, and its dividend
+yield over the last year. The goals' dividend yield is then the yield of your investment and
+pension accounts, each holding weighed by its value and the rest counted as paying nothing.
+
+Yahoo has no official API: the hub uses the open search and chart endpoints its website uses, no
+key needed. If Yahoo changes them, lookups fail quietly (a warning in the browser console), the
+last values stay, and `api/app/modules/economy/yahoo.py` is the one file to fix.
