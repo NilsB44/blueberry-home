@@ -18,6 +18,8 @@
 		valueOf,
 		type Economy,
 		type Holding,
+		type Subscription,
+		type WishItem,
 		ICONS,
 		KIND_ICON
 	} from '#lib/economy.ts';
@@ -127,6 +129,27 @@
 		acct = null;
 	}
 
+	// The subscription or purchase being added or edited, saved into its list only with Save.
+	type Draft<T> = { i: number | null; d: T; tried: boolean } | null;
+	let sub = $state<Draft<Subscription>>(null);
+	let wish = $state<Draft<WishItem>>(null);
+	const priced = (x: { name: string; price: number; uses?: number }) =>
+		[
+			!x.name?.trim() && 'A name.',
+			!(x.price >= 0) && 'A price, 0 or more.',
+			x.uses !== undefined && !(x.uses >= 0) && 'How many times you expect to use it, 0 or more.'
+		].filter((m): m is string => !!m);
+	// Puts the draft into the list if nothing is missing. Returns whether it did.
+	function saveDraft<T extends { name: string; price: number }>(list: T[], r: NonNullable<Draft<T>>) {
+		r.tried = true;
+		if (priced(r.d).length) return false;
+		const d = $state.snapshot(r.d) as T;
+		d.name = d.name.trim();
+		if (r.i === null) list.push(d);
+		else list[r.i] = d;
+		return true;
+	}
+
 	const today = () => new Date().toISOString().slice(0, 10);
 
 	// One colour per kind of account, for the breakdown on the overview. Readable in both themes.
@@ -143,6 +166,66 @@
 	const assets = (e: Economy) => e.accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
 </script>
 
+{#snippet needed(list: string[])}
+	<div class="error small">
+		Still needed before it can be saved:
+		<ul>{#each list as n}<li>{n}</li>{/each}</ul>
+	</div>
+{/snippet}
+
+{#snippet iconField(d: { icon?: string | null }, fallback: string)}
+	<label>
+		Icon
+		<span class="row icon-row">
+			<EntryIcon icon={d.icon} {fallback} />
+			<input bind:value={d.icon} maxlength="100" list="icons" placeholder="Emoji or website, like avanza.se" />
+		</span>
+	</label>
+{/snippet}
+
+{#snippet subForm()}
+	{@const d = sub!.d}
+	<div class="stack edit">
+		<div class="grid">
+			<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Spotify" /></label>
+			{@render iconField(d, '🔁')}
+			<label>Price (SEK) <input type="number" min="0" step="any" bind:value={d.price} /></label>
+			<label>
+				Paid
+				<select bind:value={d.period}>
+					<option value="month">every month</option>
+					<option value="year">every year</option>
+				</select>
+			</label>
+		</div>
+		{#if sub!.tried && priced(d).length}{@render needed(priced(d))}{/if}
+		<div class="row">
+			<button type="button" onclick={() => saveDraft(e!.subscriptions, sub!) && (sub = null)}>Save</button>
+			<button type="button" class="ghost" onclick={() => (sub = null)}>Cancel</button>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet wishForm()}
+	{@const d = wish!.d}
+	<div class="stack edit">
+		<div class="grid">
+			<label>What <input bind:value={d.name} maxlength="60" placeholder="Like new headphones" /></label>
+			<label>Price (SEK) <input type="number" min="0" step="any" bind:value={d.price} /></label>
+			<label>
+				Expected uses
+				<input type="number" min="0" bind:value={d.uses} />
+				<span class="muted small">For the cost per use. 0 skips that rule.</span>
+			</label>
+		</div>
+		{#if wish!.tried && priced(d).length}{@render needed(priced(d))}{/if}
+		<div class="row">
+			<button type="button" onclick={() => saveDraft(e!.wishlist, wish!) && (wish = null)}>Save</button>
+			<button type="button" class="ghost" onclick={() => (wish = null)}>Cancel</button>
+		</div>
+	</div>
+{/snippet}
+
 {#snippet accountForm()}
 	{@const d = acct!.d}
 	<div class="stack edit">
@@ -154,13 +237,7 @@
 					{#each KINDS as k}<option value={k.id}>{k.label}</option>{/each}
 				</select>
 			</label>
-			<label>
-				Icon
-				<span class="row">
-					<EntryIcon icon={d.icon} fallback={KIND_ICON[d.kind]} />
-					<input bind:value={d.icon} maxlength="100" list="icons" placeholder="Emoji or website, like avanza.se" />
-				</span>
-			</label>
+			{@render iconField(d, KIND_ICON[d.kind])}
 			<label>
 				{d.kind === 'loan' ? 'Owed today (SEK)' : 'Balance today (SEK)'}
 				<input type="number" step="any" bind:value={d.balance} />
@@ -179,12 +256,7 @@
 				{okxNote}
 			</p>
 		{/if}
-		{#if acct!.tried && accountMissing(d).length}
-			<div class="error small">
-				Still needed before it can be saved:
-				<ul>{#each accountMissing(d) as n}<li>{n}</li>{/each}</ul>
-			</div>
-		{/if}
+		{#if acct!.tried && accountMissing(d).length}{@render needed(accountMissing(d))}{/if}
 		<div class="row">
 			<button type="button" onclick={saveAccount}>Save</button>
 			<button type="button" class="ghost" onclick={() => (acct = null)}>Cancel</button>
@@ -422,24 +494,24 @@
 			</div>
 			<div class="card stack">
 				{#each e.subscriptions as s, i (i)}
-					<div class="line">
-						<span class="row">
+					{#if sub?.i === i}{@render subForm()}{:else}
+						<div class="item">
 							<EntryIcon icon={s.icon} fallback="🔁" />
-							<input bind:value={s.name} maxlength="60" placeholder="Name" aria-label="Name" />
-							<input class="icon-in" bind:value={s.icon} maxlength="100" list="icons" placeholder="Icon" aria-label="Icon: emoji or website" />
-						</span>
-						<input type="number" min="0" step="any" bind:value={s.price} aria-label="Price" />
-						<select bind:value={s.period} aria-label="Per">
-							<option value="month">a month</option>
-							<option value="year">a year</option>
-						</select>
-						<button type="button" class="ghost" onclick={() => e!.subscriptions.splice(i, 1)} aria-label="Remove">✕</button>
-					</div>
-					{#if s.period === 'year'}<p class="muted small">{sek(monthly(s))} a month</p>{/if}
+							<span class="grow">{s.name || 'Unnamed'}</span>
+							<span class="num">
+								{sek(s.price)} <span class="muted small">a {s.period}</span>
+								{#if s.period === 'year'}<br /><span class="muted small">{sek(monthly(s))} a month</span>{/if}
+							</span>
+							<button type="button" class="ghost icon" onclick={() => (sub = { i, d: { ...$state.snapshot(s) }, tried: false })} aria-label="Edit {s.name}" title="Edit">✎</button>
+							<button type="button" class="ghost icon" onclick={() => (e!.subscriptions.splice(i, 1), (sub = null))} aria-label="Remove {s.name}" title="Remove">✕</button>
+						</div>
+					{/if}
 				{/each}
-				<button type="button" class="ghost" onclick={() => e!.subscriptions.push({ name: '', price: 0, period: 'month' })}>
-					Add a subscription
-				</button>
+				{#if sub?.i === null}{@render subForm()}{:else}
+					<button type="button" class="ghost" onclick={() => (sub = { i: null, d: { name: '', price: 0, period: 'month' }, tried: false })}>
+						Add a subscription
+					</button>
+				{/if}
 			</div>
 		{:else}
 			<div class="card stack">
@@ -448,20 +520,17 @@
 				{#each e.wishlist as w, i (i)}
 					{@const verdicts = judge(w, e)}
 					{@const failed = verdicts.filter((v) => v.pass === false).length}
+					{#if wish?.i === i}{@render wishForm()}{:else}
 					<div class="wish">
-						<button type="button" class="option head" onclick={() => (open = open === i ? null : i)}>
-							<span>{w.name || 'Unnamed'} · {sek(w.price)}</span>
-							<span class:ok={!failed} class:no={failed}>{failed ? `${failed} not passed` : 'Go'}</span>
-						</button>
+						<div class="with-icons">
+							<button type="button" class="option head" onclick={() => (open = open === i ? null : i)}>
+								<span>{w.name || 'Unnamed'} · {sek(w.price)}</span>
+								<span class:ok={!failed} class:no={failed}>{failed ? `${failed} not passed` : 'Go'}</span>
+							</button>
+							<button type="button" class="ghost icon" onclick={() => (wish = { i, d: { ...$state.snapshot(w) }, tried: false })} aria-label="Edit {w.name}" title="Edit">✎</button>
+							<button type="button" class="ghost icon" onclick={() => ((open = null), (wish = null), e!.wishlist.splice(i, 1))} aria-label="Remove {w.name}" title="Remove">✕</button>
+						</div>
 						{#if open === i}
-							<div class="line">
-								<input bind:value={w.name} maxlength="60" placeholder="What" aria-label="What" />
-								<input type="number" min="0" step="any" bind:value={w.price} aria-label="Price" />
-								<label class="inline small">
-									Uses <input class="short" type="number" min="0" bind:value={w.uses} aria-label="Expected uses" />
-								</label>
-								<button type="button" class="ghost" onclick={() => ((open = null), e!.wishlist.splice(i, 1))}>Remove</button>
-							</div>
 							<ul class="rules">
 								{#each verdicts as v}
 									<li>
@@ -481,17 +550,17 @@
 							</ul>
 						{/if}
 					</div>
+					{/if}
 				{/each}
-				<button
-					type="button"
-					class="ghost"
-					onclick={() => {
-						e!.wishlist.push({ name: '', price: 0, added: today(), uses: 0, checks: {} });
-						open = e!.wishlist.length - 1;
-					}}
-				>
-					Add something
-				</button>
+				{#if wish?.i === null}{@render wishForm()}{:else}
+					<button
+						type="button"
+						class="ghost"
+						onclick={() => (wish = { i: null, d: { name: '', price: 0, added: today(), uses: 0, checks: {} }, tried: false })}
+					>
+						Add something
+					</button>
+				{/if}
 			</div>
 			<div class="card stack">
 				<h2>Rules</h2>

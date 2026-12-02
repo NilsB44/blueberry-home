@@ -67,12 +67,8 @@
 	gap: 0.4rem;
 	align-items: center;
 }
-/* A short field for a subscription's icon, beside its name. */
-.econ .icon-in {
-	flex: 0 0 6.5rem;
-	min-width: 0;
-}
-.econ .row > input:not(.icon-in) {
+/* The icon field's input fills the row beside its preview. */
+.econ .icon-row > input {
 	flex: 1;
 	min-width: 0;
 }
@@ -300,7 +296,7 @@
 	gap: 0.4rem;
 	align-items: center;
 }
-.econ .with-icons > .goal {
+.econ .with-icons > .option {
 	flex: 1;
 }
 /* A row opened for editing, in place in its list. */
