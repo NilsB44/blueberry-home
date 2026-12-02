@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Shared files (shared/ and home/<user id>/). Put this on the SSD on the Pi.
     files_dir: Path = Path("./data/files")
     max_upload_mb: int = 8192
+    # The repository's docs, copied into the owner's My files/Project on start. The Docker image
+    # puts them here; in development the folder doesn't exist and nothing is copied.
+    project_docs_dir: Path = Path("./project-docs")
     # The weekly security check runs at this weekday (0 = Monday) and hour, in `timezone`.
     # The Pi's own check (scripts/pi-security-check.py) runs an hour earlier.
     security_schedule: bool = True

@@ -58,7 +58,51 @@ export type Economy = {
 	// Birth year, to compare with others the same age. null: not set.
 	born: number | null;
 	holdings: Holding[];
+	life: LifeGoal[];
+	// The number in the owner's Goodreads profile link. null: not set.
+	goodreads_id: string | null;
 };
+
+export type LifeArea = 'learning' | 'health' | 'social' | 'reading' | 'other';
+// done/target: a count, like books read of 20, unless it has steps. Dates are YYYY-MM-DD.
+export type LifeGoal = {
+	name: string;
+	area: LifeArea;
+	done: number;
+	target: number;
+	unit: string;
+	steps: { name: string; done: boolean }[];
+	added: string;
+	deadline: string | null;
+	// done is the books read this year on Goodreads.
+	goodreads?: boolean;
+};
+
+/** The profile number from a Goodreads profile link (or the number itself), or null. */
+export const goodreadsId = (link: string) => link.match(/(?:user\/show\/|^)(\d{1,12})/)?.[1] ?? null;
+
+export const AREAS: { id: LifeArea; label: string; icon: string }[] = [
+	{ id: 'learning', label: 'Learning', icon: '🗣️' },
+	{ id: 'health', label: 'Health & gym', icon: '💪' },
+	{ id: 'social', label: 'People', icon: '🤝' },
+	{ id: 'reading', label: 'Reading', icon: '📚' },
+	{ id: 'other', label: 'Other', icon: '⭐' }
+];
+
+/** How far along a life goal is, from 0 to 1: its steps done, or its count of the target. */
+export const lifeProgress = (g: LifeGoal) =>
+	g.steps.length
+		? g.steps.filter((s) => s.done).length / g.steps.length
+		: Math.min(1, Math.max(0, g.done / (g.target || 1)));
+
+/** What is left per week to make the deadline, or null when there is none or it is done. Weeks
+ * count from today to the deadline, at least one. */
+export function pace(g: LifeGoal, today = isoDate()) {
+	if (!g.deadline || lifeProgress(g) >= 1) return null;
+	const left = g.steps.length ? g.steps.filter((s) => !s.done).length : g.target - g.done;
+	const days = (new Date(g.deadline + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86_400_000;
+	return { perWeek: left / Math.max(1, days / 7), late: days < 0 };
+}
 
 export const KINDS: { id: AccountKind; label: string }[] = [
 	{ id: 'cash', label: 'Cash & savings' },
@@ -225,11 +269,23 @@ export function progress(goal: Goal, now: number) {
 }
 
 /** The month `months` after today's, as "March 2029". */
-export const monthName = (months: number, today = new Date()) =>
+export const monthName = (months: number, today = new Date(), month: 'long' | 'short' = 'long') =>
 	new Date(today.getFullYear(), today.getMonth() + months, 1).toLocaleDateString('en-GB', {
-		month: 'long',
+		month,
 		year: 'numeric'
 	});
+
+/** Order by when expected: reached first, then soonest, never last. */
+export const soonest = (a: number | null, b: number | null) =>
+	a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
+
+/** Order goals easiest first: most done first, then soonest expected. */
+export const easiest = (a: { done: number; reached: number | null }, b: { done: number; reached: number | null }) =>
+	b.done - a.done || soonest(a.reached, b.reached);
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** A short amount for chart labels: "100K kr", "1.2M kr". */
+export const short = (n: number) => `${compact.format(Math.round(n))} kr`;
 
 /** "2 years 4 months", "5 months", "now". */
 export function span(months: number) {
@@ -348,3 +404,28 @@ export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 	}
 	return changed;
 }
+
+/** A line through points spread over 300 wide and 100 high, the target's height, and the scale. */
+export function chart(points: number[], target: number, months: number) {
+	const top = Math.max(target, ...points) * 1.05 || 1;
+	const bottom = Math.min(0, ...points);
+	const y = (v: number) => 100 - ((v - bottom) / (top - bottom)) * 100;
+	return { line: points.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' '), target: y(target), top, bottom };
+}
+
+// An extra monthly amount invested, for What if, in an account of its own.
+const EXTRA = '(extra)';
+export const withExtra = (e: Economy, extra: number) =>
+	extra ? [...e.accounts, { name: EXTRA, kind: 'investment' as const, balance: 0, monthly: extra }] : e.accounts;
+
+/** A goal's projection, charted a bit past the month it is reached, or 30 years when it isn't.
+ * The extra counts towards a goal that names its accounts too. */
+export function plan(goal: Goal, e: Economy, growth = e.growth, extra = 0) {
+	const counted = extra && goal.accounts?.length ? { ...goal, accounts: [...goal.accounts, EXTRA] } : goal;
+	const { points, reached } = project(counted, withExtra(e, extra), growth);
+	const months = reached === null ? 360 : Math.min(600, Math.max(12, Math.ceil(reached * 1.25)));
+	const c = chart(points.slice(0, months + 1), goal.target, months);
+	return { ...c, now: points[0], reached, months, dot: reached && (reached / months) * 300 };
+}
+
+export const unit = (g: Goal) => (g.kind === 'dividends' ? ' a year' : '');

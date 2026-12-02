@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -190,4 +190,66 @@ test('a balance below zero, like a loan alone, counts from where it started', ()
 	assert.equal(progress({ ...goal, start: null }, -300_000), 0);
 	// Savings still count from zero.
 	assert.equal(progress({ name: '', kind: 'net_worth', target: 100_000, start: 50_000 }, 60_000), 0.6);
+});
+
+test('goals sort soonest first, unreachable last', () => {
+	assert.deepEqual([null, 12, 0, 3, null].sort(soonest), [0, 3, 12, null, null]);
+});
+
+test('goals sort easiest first: most done, then soonest', () => {
+	const goals = [
+		{ done: 0.01, reached: 300 },
+		{ done: 0.99, reached: 1 },
+		{ done: 0.4, reached: null },
+		{ done: 0.4, reached: 20 }
+	];
+	assert.deepEqual(goals.sort(easiest), [
+		{ done: 0.99, reached: 1 },
+		{ done: 0.4, reached: 20 },
+		{ done: 0.4, reached: null },
+		{ done: 0.01, reached: 300 }
+	]);
+});
+
+test('chart amounts are short', () => {
+	assert.equal(short(100_000), '100K kr');
+	assert.equal(short(1_234_567), '1.2M kr');
+	assert.equal(short(-2_180_000), '-2.2M kr');
+});
+
+const life = (over: Partial<LifeGoal>): LifeGoal => ({
+	name: 'Read',
+	area: 'reading',
+	done: 0,
+	target: 20,
+	unit: 'books',
+	steps: [],
+	added: '2026-12-01',
+	deadline: null,
+	...over
+});
+
+test('a life goal counts towards its target, or its steps', () => {
+	assert.equal(lifeProgress(life({ done: 5 })), 0.25);
+	assert.equal(lifeProgress(life({ done: 25 })), 1);
+	const steps = [
+		{ name: 'A1', done: true },
+		{ name: 'A2', done: false }
+	];
+	assert.equal(lifeProgress(life({ done: 0, steps })), 0.5);
+});
+
+test('pace is what is left per week until the deadline', () => {
+	assert.equal(pace(life({ done: 6 })), null);
+	assert.deepEqual(pace(life({ done: 6, deadline: '2026-12-29' }), '2026-12-01'), { perWeek: 3.5, late: false });
+	// Less than a week left still counts as one week.
+	assert.deepEqual(pace(life({ done: 19, deadline: '2026-12-03' }), '2026-12-01'), { perWeek: 1, late: false });
+	assert.equal(pace(life({ done: 6, deadline: '2026-11-01' }), '2026-12-01')!.late, true);
+	assert.equal(pace(life({ done: 20, deadline: '2026-11-01' }), '2026-12-01'), null);
+});
+
+test('the Goodreads profile number comes from the link or the number', () => {
+	assert.equal(goodreadsId('https://www.goodreads.com/user/show/196511066-nils-broman'), '196511066');
+	assert.equal(goodreadsId('196511066'), '196511066');
+	assert.equal(goodreadsId('https://example.com/'), null);
 });

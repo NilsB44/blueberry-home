@@ -5,6 +5,8 @@ Like the home-screen layout, the web app owns the meaning (net worth, totals, wh
 the API only checks the shape and size and stores it.
 """
 
+import logging
+from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 
@@ -15,10 +17,11 @@ from sqlmodel import select
 
 from app.auth.deps import DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy import okx, prices
+from app.modules.economy import goodreads, okx, prices
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.trading import watcher as ig
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/economy", tags=["economy"])
 
 Name = Annotated[str, Field(min_length=1, max_length=60)]
@@ -131,6 +134,27 @@ class Holding(BaseModel):
     alert_days: int = Field(default=7, ge=1, le=365)
 
 
+class Step(BaseModel):
+    name: Name
+    done: bool = False
+
+
+class LifeGoal(BaseModel):
+    """A goal outside money, on the goals page: a count towards a target, or a list of steps."""
+
+    name: Name
+    area: Literal["learning", "health", "social", "reading", "other"] = "other"
+    # The count so far and its target, like books read of 20. Not used when it has steps.
+    done: float = Field(default=0, ge=0, le=1e9)
+    target: float = Field(default=1, gt=0, le=1e9)
+    unit: Annotated[str, Field(max_length=20)] = ""
+    steps: list[Step] = Field(default_factory=list, max_length=50)
+    # Done is the books read this year on Goodreads, counted when the goals page opens.
+    goodreads: bool = False
+    added: date
+    deadline: date | None = None
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -145,6 +169,10 @@ class Economy(BaseModel):
     # To compare with others the same age.
     born: int | None = Field(default=None, ge=1900, le=2100)
     holdings: list[Holding] = Field(default_factory=list, max_length=prices.MAX_MARKETS)
+    # Life goals live with the money ones, as the owner's goals page shows both.
+    life: list[LifeGoal] = Field(default_factory=list, max_length=100)
+    # The number in the owner's Goodreads profile link, for counting books read.
+    goodreads_id: Annotated[str, Field(pattern=r"^\d{1,12}$")] | None = None
 
 
 @router.get("")
@@ -168,6 +196,37 @@ class PriceHistory(BaseModel):
     prices: dict[str, dict[date, float]]
     ig_configured: bool
     error: str
+
+
+class Reading(BaseModel):
+    configured: bool
+    this_year: int = 0
+    # Books read in each year, for goals with a deadline in another year.
+    by_year: dict[int, int] = {}
+    recent: list[str] = []
+
+
+@router.get("/goodreads")
+def get_reading(user: OwnerUser, db: DbSession) -> Reading:
+    """Books read this year, from the owner's Goodreads read shelf."""
+    row = db.get(EconomyData, user.id)
+    user_id = Economy.model_validate_json(row.data).goodreads_id if row else None
+    if not user_id:
+        return Reading(configured=False)
+    try:
+        with goodreads.make_client() as client:
+            books = goodreads.books_read(client, user_id)
+    except goodreads.GoodreadsError as e:
+        log.warning("Goodreads shelf %s: %s", user_id, e)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    dated = sorted((b for b in books if b.read), key=lambda b: b.read)
+    by_year = Counter(b.read.year for b in dated)
+    return Reading(
+        configured=True,
+        this_year=by_year[date.today().year],
+        by_year=dict(by_year),
+        recent=[b.title for b in dated[-5:]][::-1],
+    )
 
 
 @router.get("/prices")
