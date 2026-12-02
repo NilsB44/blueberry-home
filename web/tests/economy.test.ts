@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, paydays, project, rebase, span, type Account, type Goal, type Growth } from '../src/lib/economy.ts';
+import { current, netWorth, paydays, progress, project, rebase, span, type Account, type Goal, type Growth } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -23,11 +23,11 @@ test('crosses years and never goes negative', () => {
 	assert.equal(paydays('2026-12-01', '2026-11-01'), 0);
 });
 
-test('adds the monthly saving to the balance, but not to loans or old accounts', () => {
+test('adds the monthly saving to the balance, and takes it off loans, but not for old accounts', () => {
 	const fund: Account = { name: 'Index', kind: 'investment', balance: 1000, monthly: 200, since: '2026-11-17' };
 	assert.equal(current(fund, '2027-01-25'), 1600);
 	assert.equal(current({ ...fund, since: null }, '2027-01-25'), 1000);
-	assert.equal(current({ ...fund, kind: 'loan' }, '2027-01-25'), 1000);
+	assert.equal(current({ ...fund, kind: 'loan' }, '2027-01-25'), 400);
 	const loan: Account = { name: 'Mortgage', kind: 'loan', balance: 500 };
 	assert.equal(netWorth([fund, loan]), current(fund) - 500);
 });
@@ -79,4 +79,30 @@ test('spans read as years and months', () => {
 	assert.equal(span(5), '5 months');
 	assert.equal(span(12), '1 year');
 	assert.equal(span(28), '2 years 4 months');
+});
+
+test('a loan shrinks by its monthly payoff, never below zero', () => {
+	const csn: Account = { name: 'CSN', kind: 'loan', balance: 1000, monthly: 400, since: '2026-11-17' };
+	assert.equal(current(csn, '2026-12-25'), 200);
+	assert.equal(current(csn, '2027-01-25'), 0);
+	assert.equal(netWorth([csn]), -current(csn));
+});
+
+test('a debt goal is reached when every loan is paid off', () => {
+	const home: Account = { name: 'Home', kind: 'loan', balance: 10_000, monthly: 1000, since: '2026-12-02' };
+	const csn: Account = { name: 'CSN', kind: 'loan', balance: 3000, monthly: 1000, since: '2026-12-02' };
+	const goal: Goal = { name: 'Debt free', kind: 'debt', target: 0, start: 13_000 };
+	const r = project(goal, [home, csn, fund], zero, '2026-12-02');
+	assert.deepEqual([r.points[0], r.points[1], r.points[4], r.reached], [13_000, 11_000, 6000, 10]);
+	// Paying off loans raises net worth.
+	const nw = project({ name: '', kind: 'net_worth', target: 1e9 }, [csn], zero, '2026-12-02', 1);
+	assert.deepEqual(nw.points.slice(0, 5), [-3000, -2000, -1000, 0, 0]);
+});
+
+test('debt progress counts from what was owed when the goal was set', () => {
+	const goal: Goal = { name: '', kind: 'debt', target: 0, start: 200 };
+	assert.equal(progress(goal, 150), 0.25);
+	assert.equal(progress(goal, 0), 1);
+	assert.equal(progress({ ...goal, start: null }, 150), 0);
+	assert.equal(progress({ name: '', kind: 'investments', target: 200 }, 50), 0.25);
 });

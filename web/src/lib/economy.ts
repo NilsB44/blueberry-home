@@ -1,7 +1,7 @@
 /** The owner's economy page. The API only stores this; every sum and rule is worked out here. */
 
 export type AccountKind = 'cash' | 'investment' | 'pension' | 'property' | 'loan' | 'other';
-// monthly: saved into it on the 25th. since: the day balance was entered (YYYY-MM-DD).
+// monthly: saved into it on the 25th, or for a loan paid off on the 25th. since: the day balance was entered (YYYY-MM-DD).
 export type Account = { name: string; kind: AccountKind; balance: number; monthly?: number; since?: string | null };
 export type Subscription = { name: string; price: number; period: 'month' | 'year' };
 export type Rules = {
@@ -18,9 +18,10 @@ export type Rules = {
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
 // earned: what the earn apps have paid in all, in USD, for the costs page.
 export type Earned = { earnapp: number; honeygain: number };
-// net_worth and investments are balances; dividends is SEK a year.
-export type GoalKind = 'net_worth' | 'investments' | 'dividends';
-export type Goal = { name: string; kind: GoalKind; target: number };
+// net_worth and investments are balances; dividends is SEK a year; debt is what is owed on all loans.
+export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';
+// start: what was owed when a debt goal was set, to measure progress from.
+export type Goal = { name: string; kind: GoalKind; target: number; start?: number | null };
 // The assumptions every goal is projected with, in % a year.
 export type Growth = { return_pct: number; dividend_pct: number };
 export type Economy = {
@@ -56,9 +57,12 @@ const lastPayday = (day: string) => {
  * already holds that day's saving. */
 export const paydays = (since: string, today: string) => Math.max(0, lastPayday(today) - lastPayday(since));
 
-/** The part of a balance that is monthly savings added since it was last entered. Not for loans. */
-export const projected = (a: Account, today = isoDate()) =>
-	a.kind === 'loan' || !a.monthly || !a.since ? 0 : a.monthly * paydays(a.since, today);
+/** The part of a balance that is monthly savings added since it was last entered. For a loan it is
+ * what was paid off, as a negative number, and never more than was owed. */
+export function projected(a: Account, today = isoDate()) {
+	const added = !a.monthly || !a.since ? 0 : a.monthly * paydays(a.since, today);
+	return a.kind === 'loan' ? -Math.min(a.balance, added) : added;
+}
 
 export const current = (a: Account, today = isoDate()) => a.balance + projected(a, today);
 
@@ -68,7 +72,7 @@ export function rebase(a: Account, today = isoDate()) {
 	a.since = today;
 }
 
-const signed = (a: Account) => (a.kind === 'loan' ? -a.balance : current(a));
+const signed = (a: Account) => (a.kind === 'loan' ? -current(a) : current(a));
 
 export const netWorth = (accounts: Account[]) => accounts.reduce((s, a) => s + signed(a), 0);
 
@@ -82,34 +86,53 @@ export const subscriptionsPerMonth = (subs: Subscription[]) => subs.reduce((s, x
 export const GOAL_KINDS: { id: GoalKind; label: string }[] = [
 	{ id: 'net_worth', label: 'Net worth' },
 	{ id: 'investments', label: 'Investments only' },
-	{ id: 'dividends', label: 'Dividends/year' }
+	{ id: 'dividends', label: 'Dividends/year' },
+	{ id: 'debt', label: 'Loans owed' }
 ];
 
 // The kinds the yearly return grows. The rest only grow by their monthly saving.
 const GROWS: AccountKind[] = ['investment', 'pension'];
 
 /** A goal's value month by month from today, for up to `years`, and the first month it reaches
- * the target (0: already there; null: not within `years`). Savings and growth are monthly. */
+ * the target (0: already there; null: not within `years`). Savings, payoffs and growth are monthly.
+ * A debt goal is reached when what is owed falls to the target or below. */
 export function project(goal: Goal, accounts: Account[], g: Growth, today = isoDate(), years = 50) {
 	const growing = goal.kind === 'net_worth' ? GROWS : ['investment'];
 	const sum = (f: (a: Account) => number, grows: boolean) =>
 		accounts.filter((a) => a.kind !== 'loan' && growing.includes(a.kind) === grows).reduce((s, a) => s + f(a), 0);
 	const save = (a: Account) => a.monthly ?? 0;
 	let grow = sum((a) => current(a, today), true);
-	let flat = goal.kind === 'net_worth' ? netWorth(accounts) - grow : 0;
+	let flat = sum((a) => current(a, today), false);
 	const growSave = sum(save, true);
-	const flatSave = goal.kind === 'net_worth' ? sum(save, false) : 0;
+	const flatSave = sum(save, false);
+	const loans = accounts.filter((a) => a.kind === 'loan').map((a) => ({ owed: current(a, today), pay: save(a) }));
+	const owed = () => loans.reduce((s, l) => s + l.owed, 0);
 	const rate = (1 + g.return_pct / 100) ** (1 / 12) - 1;
-	const value = () => (goal.kind === 'dividends' ? (grow * g.dividend_pct) / 100 : grow + flat);
+	const value = {
+		net_worth: () => grow + flat - owed(),
+		investments: () => grow,
+		dividends: () => (grow * g.dividend_pct) / 100,
+		debt: owed
+	}[goal.kind];
+	const done = (v: number) => (goal.kind === 'debt' ? v <= goal.target : v >= goal.target);
 	const points = [value()];
-	let reached: number | null = points[0] >= goal.target ? 0 : null;
+	let reached: number | null = done(points[0]) ? 0 : null;
 	for (let m = 1; m <= years * 12; m++) {
 		grow = grow * (1 + rate) + growSave;
 		flat += flatSave;
+		for (const l of loans) l.owed = Math.max(0, l.owed - l.pay);
 		points.push(value());
-		if (reached === null && points[m] >= goal.target) reached = m;
+		if (reached === null && done(points[m])) reached = m;
 	}
 	return { points, reached };
+}
+
+/** How far along a goal is, from 0 to 1. A debt goal counts from what was owed when it was set. */
+export function progress(goal: Goal, now: number) {
+	if (goal.kind !== 'debt') return goal.target > 0 ? Math.min(1, Math.max(0, now / goal.target)) : 1;
+	if (now <= goal.target) return 1;
+	const start = goal.start ?? now;
+	return start > goal.target ? Math.min(1, Math.max(0, (start - now) / (start - goal.target))) : 0;
 }
 
 /** The month `months` after today's, as "March 2029". */

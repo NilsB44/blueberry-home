@@ -28,7 +28,8 @@ class Account(BaseModel):
     # A loan's balance is what is owed, as a positive number; it counts against net worth.
     kind: Literal["cash", "investment", "pension", "property", "loan", "other"]
     balance: Amount
-    # Saved into it on the 25th of each month; the web app adds it for each 25th after since.
+    # Saved into it on the 25th of each month (paid off, for a loan); the web app adds it (or
+    # takes it off) for each 25th after since.
     monthly: Positive = 0
     # The day balance was last entered. None: before monthly savings existed.
     since: date | None = None
@@ -76,9 +77,12 @@ class Earned(BaseModel):
 
 class Goal(BaseModel):
     name: Annotated[str, Field(max_length=60)] = ""
-    # net_worth and investments are balances in SEK; dividends is SEK a year.
-    kind: Literal["net_worth", "investments", "dividends"]
+    # net_worth and investments are balances in SEK; dividends is SEK a year; debt is what is
+    # owed on all loans, reached at or below the target.
+    kind: Literal["net_worth", "investments", "dividends", "debt"]
     target: Positive
+    # What was owed when a debt goal was set, to measure progress from.
+    start: Positive | None = None
 
 
 class Growth(BaseModel):
