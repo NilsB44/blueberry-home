@@ -140,3 +140,24 @@ def test_upload_with_a_garbled_length_is_not_a_server_error(client):
         "/api/files/home/upload?name=a.txt", content=b"hi", headers={"content-length": "abc"}
     )
     assert resp.status_code < 500
+
+
+def test_project_docs_land_in_owners_my_files(files, tmp_path, monkeypatch):
+    from app.modules.files import project_docs
+
+    src = tmp_path / "docs-src"
+    src.mkdir()
+    (src / "BACKLOG.md").write_text("# Setup backlog")
+    (src / "image.png").write_bytes(b"x")
+    monkeypatch.setenv("HUB_PROJECT_DOCS_DIR", str(src))
+    get_settings.cache_clear()
+    upload(files, "mine.md", b"left alone", space="home")
+    files.post("/api/files/home/folder", json={"name": "Project"})
+    upload(files, "stale.md", b"removed from the repo", space="home", path="Project")
+
+    project_docs.sync()
+
+    assert names(files, "home", "Project") == ["BACKLOG.md"]
+    assert "mine.md" in names(files, "home")
+    raw = files.get("/api/files/home/raw", params={"path": "Project/BACKLOG.md"})
+    assert raw.text == "# Setup backlog"
