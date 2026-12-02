@@ -22,7 +22,7 @@ export type Earned = { earnapp: number; honeygain: number };
 // debt: what is owed on the chosen loans. investments: from before accounts could be chosen.
 export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';
 // accounts: the names of the accounts it counts; empty for the kind's default (see pick).
-// start: what was owed when a debt goal was set, to measure progress from.
+// start: its value when it was set, to measure progress from (for debts and balances below zero).
 export type Goal = { name: string; kind: GoalKind; target: number; accounts?: string[]; start?: number | null };
 // The assumptions every goal is projected with, in % a year.
 export type Growth = { return_pct: number; dividend_pct: number };
@@ -210,12 +210,18 @@ export function project(goal: Goal, all: Account[], g: Growth, today = isoDate()
 	return { points, reached };
 }
 
-/** How far along a goal is, from 0 to 1. A debt goal counts from what was owed when it was set. */
+/** How far along a goal is, from 0 to 1. Savings count from zero; a debt goal, or a balance that
+ * starts below zero (like a loan alone), counts from its value when the goal was set. */
 export function progress(goal: Goal, now: number) {
-	if (goal.kind !== 'debt') return goal.target > 0 ? Math.min(1, Math.max(0, now / goal.target)) : 1;
-	if (now <= goal.target) return 1;
+	const clamp = (x: number) => Math.min(1, Math.max(0, x));
 	const start = goal.start ?? now;
-	return start > goal.target ? Math.min(1, Math.max(0, (start - now) / (start - goal.target))) : 0;
+	if (goal.kind === 'debt') {
+		if (now <= goal.target) return 1;
+		return start > goal.target ? clamp((start - now) / (start - goal.target)) : 0;
+	}
+	if (now >= goal.target) return 1;
+	if (goal.target > 0 && now >= 0) return clamp(now / goal.target);
+	return start < goal.target ? clamp((now - start) / (goal.target - start)) : 0;
 }
 
 /** The month `months` after today's, as "March 2029". */

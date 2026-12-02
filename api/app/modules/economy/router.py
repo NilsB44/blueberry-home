@@ -88,8 +88,8 @@ class Goal(BaseModel):
     target: Positive
     # Account names. Empty: all accounts (all loans, for a debt goal).
     accounts: list[Name] = Field(default_factory=list, max_length=100)
-    # What was owed when a debt goal was set, to measure progress from.
-    start: Positive | None = None
+    # Its value when it was set, to measure progress from (a balance can start below zero).
+    start: Amount | None = None
 
 
 class Growth(BaseModel):
