@@ -372,7 +372,8 @@ def check_private_data(hub_dir: Path = HUB_DIR) -> dict:
             title,
             "warn",
             "Other accounts on the Pi can read what you put in the hub or its keys. Fix: "
-            "chmod o-rwx on each path below (e.g. chmod o-rwx ~/hub/.env ~/hub/data).",
+            "sudo chown $USER ~/hub/data, then chmod o-rwx on each path below "
+            "(e.g. chmod o-rwx ~/hub/.env ~/hub/data).",
             exposed,
         )
     return check(

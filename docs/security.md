@@ -130,7 +130,7 @@ by hand: `sudo systemctl start hub-security-check`.
 | Known vulnerabilities | A package the hub uses has a published flaw | `scripts/update-hub.sh`; if it stays red, the fix isn't released yet |
 | Container images | Images over a month old | `scripts/update-hub.sh` |
 | Tailscale | Funnel is on | `sudo tailscale funnel reset` |
-| Private data | Other accounts on the Pi can read your data or keys | `chmod o-rwx` on each listed path, e.g. `chmod o-rwx ~/hub/.env ~/hub/data` |
+| Private data | Other accounts on the Pi can read your data or keys | `sudo chown $USER ~/hub/data`, then `chmod o-rwx` on each listed path, e.g. `chmod o-rwx ~/hub/.env ~/hub/data` |
 
 ## Keeping it up to date
 

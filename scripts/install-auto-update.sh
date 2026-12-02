@@ -52,6 +52,10 @@ UNIT
 
 # The file's content is ignored: writing it can only start this same update, never anything else.
 # A press while an update runs is folded into that run; the API allows one press per 10 minutes.
+# update-hub.sh runs as $OWNER and must reach data/api. Docker creates data/ as root when it's
+# missing, which breaks that once data/ is private (chmod o-rwx), so give data/ to $OWNER.
+install -d -o "$OWNER" "$HUB_DIR/data"
+chown "$OWNER" "$HUB_DIR/data"
 [[ -d "$HUB_DIR/data/api" ]] || install -d -o "$OWNER" "$HUB_DIR/data/api"
 # The file must exist before the watch starts: PathChanged only sees writes to an existing file,
 # so the very first press (which would create it) went unnoticed. Owned like the folder, so the
