@@ -27,14 +27,14 @@
 
 	const admin = $derived(session.user?.is_admin ?? false);
 	const owner = $derived(session.user?.is_owner ?? false);
-	// Still updating while no install is newer than the owner's "Update now"; after half an hour
+	// Still updating until an update finishes after the owner's "Update now"; after half an hour
 	// it most likely failed, and the button comes back.
 	const updating = $derived.by(() => {
 		const d = overview?.deploys;
 		if (!d?.requested_at) return false;
 		const at = new Date(d.requested_at);
 		if (Date.now() - at.getTime() > 30 * 60_000) return false;
-		return !d.recent.length || new Date(d.recent[0].at) < at;
+		return !d.checked_at || new Date(d.checked_at) < at;
 	});
 
 	async function load() {
@@ -329,10 +329,10 @@
 			{#if h.throttled_since_boot.length && !h.throttled_now.length}
 				<p class="muted small">Since it started: {h.throttled_since_boot.join(', ')}.</p>
 			{/if}
-			{#if overview.deploys.installs}
+			{#if overview.deploys.versions}
 				{@const d = overview.deploys}
 				<details>
-					<summary class="muted">Updates: {d.versions} {d.versions === 1 ? 'version' : 'versions'}, installed {d.installs} {d.installs === 1 ? 'time' : 'times'}</summary>
+					<summary class="muted">Updates: {d.versions} {d.versions === 1 ? 'version' : 'versions'} installed</summary>
 					<ul class="small">
 						{#each d.recent as i (i.at)}
 							<li><span class="muted">{when(i.at)}</span> <code>{i.commit}</code> {i.subject}</li>

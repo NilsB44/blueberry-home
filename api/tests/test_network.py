@@ -322,8 +322,8 @@ def test_scanner_output_is_what_the_hub_reads(monkeypatch, tmp_path):
 def test_overview_lists_installs_from_the_deploy_log(admin_client):
     assert admin_client.get("/api/network/overview").json()["deploys"] == {
         "versions": 0,
-        "installs": 0,
         "recent": [],
+        "checked_at": None,
         "requested_at": None,
     }
     get_settings().deploy_log_path.write_text(
@@ -333,10 +333,14 @@ def test_overview_lists_installs_from_the_deploy_log(admin_client):
         "2026-12-02T05:12:00+01:00 def5678 Show install time\n"
     )
     deploys = admin_client.get("/api/network/overview").json()["deploys"]
+    # The nightly rebuild of def5678 is the same version, installed first at 22:31.
     assert deploys["versions"] == 2
-    assert deploys["installs"] == 3
-    assert [i["commit"] for i in deploys["recent"]] == ["def5678", "def5678", "abc1234"]
+    assert [(i["commit"], i["at"][:16]) for i in deploys["recent"]] == [
+        ("def5678", "2026-12-01T22:31"),
+        ("abc1234", "2026-12-01T05:10"),
+    ]
     assert deploys["recent"][-1]["subject"] == "Add a Costs page"
+    assert deploys["checked_at"] is not None
 
 
 def test_update_now_writes_the_request_file_once_per_window(admin_client):
