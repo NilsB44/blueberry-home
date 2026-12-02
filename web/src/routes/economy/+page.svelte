@@ -5,6 +5,7 @@
 		current,
 		GOAL_KINDS,
 		historyOf,
+		label,
 		pick,
 		isoDate,
 		judge,
@@ -115,7 +116,6 @@
 	// Everything owned, loans left out, for the breakdown's percentages.
 	const assets = (e: Economy) => e.accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
 
-	const label = (g: Goal) => g.name || GOAL_KINDS.find((k) => k.id === g.kind)!.label;
 	const unit = (g: Goal) => (g.kind === 'dividends' ? ' a year' : '');
 
 	// A number typed into a field, or null while it is empty or half-typed.
@@ -329,7 +329,7 @@
 						type="button"
 						class="ghost"
 						onclick={() => {
-							e!.goals.push({ name: '', kind: 'investments', target: 100_000 });
+							e!.goals.push({ name: '', kind: 'net_worth', target: 100_000 });
 							goal = e!.goals.length - 1;
 						}}
 					>

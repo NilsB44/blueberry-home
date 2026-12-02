@@ -146,6 +146,9 @@ export const GOAL_KINDS: { id: GoalKind; label: string }[] = [
 	{ id: 'debt', label: 'Loans owed' }
 ];
 
+/** A goal's name, or else what kind it is. */
+export const label = (g: Goal) => g.name || (GOAL_KINDS.find((k) => k.id === g.kind)?.label ?? 'Investments');
+
 /** The accounts a goal counts: the ones it names, or else all of them (all loans, for a debt goal;
  * investments, for a goal from before accounts could be chosen). */
 export function pick(goal: Goal, accounts: Account[]) {
