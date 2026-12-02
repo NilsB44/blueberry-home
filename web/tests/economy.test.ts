@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, short, soonest, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -190,4 +190,14 @@ test('a balance below zero, like a loan alone, counts from where it started', ()
 	assert.equal(progress({ ...goal, start: null }, -300_000), 0);
 	// Savings still count from zero.
 	assert.equal(progress({ name: '', kind: 'net_worth', target: 100_000, start: 50_000 }, 60_000), 0.6);
+});
+
+test('goals sort soonest first, unreachable last', () => {
+	assert.deepEqual([null, 12, 0, 3, null].sort(soonest), [0, 3, 12, null, null]);
+});
+
+test('chart amounts are short', () => {
+	assert.equal(short(100_000), '100K kr');
+	assert.equal(short(1_234_567), '1.2M kr');
+	assert.equal(short(-2_180_000), '-2.2M kr');
 });
