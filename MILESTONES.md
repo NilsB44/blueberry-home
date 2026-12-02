@@ -16,3 +16,7 @@ Key moments in the project, oldest first. Add a line when something significant 
   the computer are tracked in [docs/BACKLOG.md](docs/BACKLOG.md).
 - 2026-12-02 Project docs (backlog, milestones, plan, guides) appear under My files → Project on the
   hub, refreshed with every update, for reading on the phone.
+- 2026-12-02 Weekly privacy scan: GitHub checks the public repo's history for keys and personal
+  data, and the Pi checks that `.env`, the database and your files are private to you. Found
+  Nils's Gmail on past commit authors; decided to hide it for new commits rather than rewrite
+  history.
