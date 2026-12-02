@@ -7,7 +7,7 @@
 	const goals = $derived(e.life);
 
 	// Goodreads goals count the books read this year, asked for when the page opens.
-	type Reading = { configured: boolean; this_year: number; recent: string[] };
+	type Reading = { configured: boolean; this_year: number; by_year: Record<string, number>; recent: string[] };
 	let reading = $state<Reading | null>(null);
 	let readingError = $state('');
 	let link = $state('');
@@ -15,11 +15,15 @@
 		try {
 			reading = await api<Reading>('/economy/goodreads');
 			readingError = '';
-			for (const g of e.life) if (g.goodreads && reading.configured) g.done = reading.this_year;
+			if (reading.configured) for (const g of e.life) if (g.goodreads) g.done = booksFor(g, reading);
 		} catch (err) {
 			readingError = (err as Error).message;
 		}
 	}
+	// Books read in the deadline's year (this year when there is none).
+	const booksFor = (g: LifeGoal, r: Reading) =>
+		r.by_year[g.deadline?.slice(0, 4) ?? String(new Date().getFullYear())] ?? 0;
+
 	let asked = false;
 	$effect(() => {
 		if (!asked && e.goodreads_id && e.life.some((g) => g.goodreads)) (asked = true), countBooks();
@@ -98,7 +102,7 @@
 			</div>
 			<label class="inline">
 				<input type="checkbox" bind:checked={d.goodreads} />
-				Count books read this year on Goodreads
+				Count books read on Goodreads (in the deadline's year, or this year)
 			</label>
 			{#if d.goodreads}
 				<label>

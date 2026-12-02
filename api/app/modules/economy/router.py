@@ -5,7 +5,8 @@ Like the home-screen layout, the web app owns the meaning (net worth, totals, wh
 the API only checks the shape and size and stores it.
 """
 
-import xml.etree.ElementTree as ET
+import logging
+from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 
@@ -20,6 +21,7 @@ from app.modules.economy import goodreads, prices
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.trading import watcher as ig
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/economy", tags=["economy"])
 
 Name = Annotated[str, Field(min_length=1, max_length=60)]
@@ -199,6 +201,8 @@ class PriceHistory(BaseModel):
 class Reading(BaseModel):
     configured: bool
     this_year: int = 0
+    # Books read in each year, for goals with a deadline in another year.
+    by_year: dict[int, int] = {}
     recent: list[str] = []
 
 
@@ -212,13 +216,17 @@ def get_reading(user: OwnerUser, db: DbSession) -> Reading:
     try:
         with goodreads.make_client() as client:
             books = goodreads.books_read(client, user_id)
-    except (httpx.HTTPError, ET.ParseError) as e:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Couldn't read your Goodreads shelf; is it public?"
-        ) from e
-    year = date.today().year
-    read = sorted((b for b in books if b.read and b.read.year == year), key=lambda b: b.read)
-    return Reading(configured=True, this_year=len(read), recent=[b.title for b in read[-5:]][::-1])
+    except goodreads.GoodreadsError as e:
+        log.warning("Goodreads shelf %s: %s", user_id, e)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    dated = sorted((b for b in books if b.read), key=lambda b: b.read)
+    by_year = Counter(b.read.year for b in dated)
+    return Reading(
+        configured=True,
+        this_year=by_year[date.today().year],
+        by_year=dict(by_year),
+        recent=[b.title for b in dated[-5:]][::-1],
+    )
 
 
 @router.get("/prices")
