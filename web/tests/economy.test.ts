@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, paydays, pick, progress, project, rebase, record, span, type Account, type Economy, type Goal, type Growth } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, progress, project, rebase, record, span, type Account, type Economy, type Goal, type Growth } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -133,4 +133,10 @@ test('a goal counts the accounts it names, or else all of them', () => {
 	assert.deepEqual(pick({ ...goal, kind: 'debt', accounts: [] }, [fund, loan]), [loan]);
 	// Goals from before accounts could be chosen count investments.
 	assert.deepEqual(pick({ ...goal, kind: 'investments', accounts: [] }, [fund, cash]), [fund]);
+});
+
+test('every goal has a label, old kinds too', () => {
+	assert.equal(label({ name: 'Avanza 100k', kind: 'net_worth', target: 1 }), 'Avanza 100k');
+	assert.equal(label({ name: '', kind: 'debt', target: 0 }), 'Loans owed');
+	assert.equal(label({ name: '', kind: 'investments', target: 1 }), 'Investments');
 });
