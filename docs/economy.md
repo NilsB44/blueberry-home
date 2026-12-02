@@ -36,3 +36,16 @@ Other sources were looked into (December 2026) and left manual on purpose:
 The key is only sent to OKX, signed per request, and never shown on the page or in errors.
 Errors show OKX's code only, such as 50110 (IP not allowed) or 50113 (wrong signature).
 To revoke access, delete the key on OKX.
+
+## Holdings, accounts and the Analysis tab
+
+- A holding counts toward an account (like Cencora toward Avanza). Shares priced by IG move that
+  account's balance every price check. When you type the account's balance, the part its holdings
+  don't cover (cash, funds IG can't price) is kept as the account's *rest*, so the total follows the
+  share prices from then on.
+- A fund IG doesn't have is added as a holding without a market, with its value in SEK typed by hand.
+- Holdings and accounts have an optional type, sector and region from fixed lists. A holding's type
+  is filled in from IG's market type when picked. An account's tags describe its rest, or the whole
+  account when no holdings count toward it (OKX as Crypto, Trine as Lending).
+- The Analysis tab splits everything owned (loans left out), or one account, by account, holding,
+  type, sector or region. Hover or tap a part to see its share and what is in it.

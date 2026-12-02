@@ -1,0 +1,246 @@
+<script lang="ts">
+	/** What the money is in: everything owned, or one account, split by account, holding, type,
+	 * sector or region, as a donut and a list. Tap a part to see what is in it. */
+	import { pieces, sek, slices, type Economy, type Prices } from '#lib/economy.ts';
+
+	let { e, prices }: { e: Economy; prices: Prices } = $props();
+
+	const BY = [
+		['account', 'Account'],
+		['name', 'Holding'],
+		['type', 'Type'],
+		['sector', 'Sector'],
+		['region', 'Region']
+	] as const;
+	type By = (typeof BY)[number][0];
+
+	// '' is everything owned; otherwise the account looked into.
+	let scope = $state('');
+	let by = $state<By>('type');
+	let picked = $state<string | null>(null);
+	let hover = $state<string | null>(null);
+
+	const all = $derived(pieces(e, prices));
+	const accounts = $derived([...new Set(all.map((p) => p.account))]);
+	const list = $derived(scope ? all.filter((p) => p.account === scope) : all);
+	const total = $derived(list.reduce((s, p) => s + p.value, 0));
+	const parts = $derived(slices(list, by));
+	// Where each part starts around the ring, out of 100, clockwise from the top.
+	const starts = $derived(parts.map((_, i) => parts.slice(0, i).reduce((s, p) => s + p.share * 100, 0)));
+	const shown = $derived(parts.find((p) => p.label === (hover ?? picked)));
+	const color = (i: number, label: string) => (label === 'Other' || label === 'Not set' ? 'var(--muted)' : `var(--s${i + 1})`);
+	const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
+
+	function choose(s: string, b: By) {
+		(scope = s), (by = s && b === 'account' ? 'name' : b), (picked = null);
+	}
+</script>
+
+<div class="card stack analysis">
+	<div class="grid">
+		<label>
+			Look at
+			<select value={scope} onchange={(ev) => choose(ev.currentTarget.value, by)}>
+				<option value="">Everything owned</option>
+				{#each accounts as a}<option value={a}>{a}</option>{/each}
+			</select>
+		</label>
+	</div>
+	<div class="chips" role="group" aria-label="Split by">
+		{#each BY as [id, label]}
+			{#if !(scope && id === 'account')}
+				<button type="button" class="chip" class:on={by === id} aria-pressed={by === id} onclick={() => choose(scope, id)}>{label}</button>
+			{/if}
+		{/each}
+	</div>
+
+	{#if !list.length}
+		<p class="muted">Nothing to split yet. Add accounts on Overview, and holdings with a price or a typed value.</p>
+	{:else}
+		<div class="donut">
+			<svg viewBox="0 0 42 42" role="img" aria-label="Split by {by}">
+				{#each parts as p, i (p.label)}
+					<circle
+						cx="21"
+						cy="21"
+						r="15.9155"
+						stroke={color(i, p.label)}
+						stroke-dasharray="{Math.max(0.01, p.share * 100 - (parts.length > 1 ? 0.8 : 0))} 100"
+						stroke-dashoffset={-starts[i]}
+						transform="rotate(-90 21 21)"
+						class:dim={(hover ?? picked) !== null && (hover ?? picked) !== p.label}
+						role="button"
+						tabindex="-1"
+						aria-label="{p.label} {pct(p.share)}"
+						onmouseenter={() => (hover = p.label)}
+						onmouseleave={() => (hover = null)}
+						onclick={() => (picked = picked === p.label ? null : p.label)}
+						onkeydown={() => {}}
+					/>
+				{/each}
+			</svg>
+			<div class="centre">
+				{#if shown}
+					<span class="small">{shown.label}</span>
+					<strong>{pct(shown.share)}</strong>
+					<span class="muted small">{sek(shown.value)}</span>
+				{:else}
+					<span class="muted small">{scope || 'Everything'}</span>
+					<strong>{sek(total)}</strong>
+				{/if}
+			</div>
+		</div>
+
+		<div>
+			{#each parts as p, i (p.label)}
+				<button
+					type="button"
+					class="ghost part"
+					class:on={picked === p.label}
+					onmouseenter={() => (hover = p.label)}
+					onmouseleave={() => (hover = null)}
+					onclick={() => (picked = picked === p.label ? null : p.label)}
+				>
+					<span class="swatch" style:background={color(i, p.label)}></span>
+					<span class="grow">{p.label}</span>
+					<span class="num small">{sek(p.value)}</span>
+					<strong class="num">{pct(p.share)}</strong>
+				</button>
+				{#if picked === p.label && (p.items.length > 1 || p.items[0].name !== p.label)}
+					<div class="inside">
+						{#each p.items as x}
+							<div class="small">
+								<div class="row">
+									<span class="grow">{x.name}{#if !scope && by !== 'account'} <span class="muted">· {x.account}</span>{/if}</span>
+									<span class="num">{sek(x.value)} · {pct(x.value / total)}</span>
+								</div>
+								<span class="muted">{x.type} · {x.sector} · {x.region}</span>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{/each}
+		</div>
+		<p class="muted small">
+			Shares of {scope ? scope : 'everything you own, loans left out'}. Set each holding's and account's type, sector and
+			region in its form; an account's part not in its holdings is shown as “the rest”.
+		</p>
+	{/if}
+</div>
+
+<style>
+	/* Categorical colours in a fixed order, a step lighter on the dark surface. */
+	.analysis {
+		--s1: #257de0;
+		--s2: #f47230;
+		--s3: #00b894;
+		--s4: #f2a600;
+		--s5: #ee7fac;
+		--s6: #008a17;
+		--s7: #6a4ce2;
+		--s8: #ec4647;
+	}
+	:global(:root[data-theme='dark']) .analysis {
+		--s1: #338ced;
+		--s2: #e76624;
+		--s3: #00a888;
+		--s4: #d28e05;
+		--s5: #e24d8b;
+		--s6: #0aac23;
+		--s7: #9887ef;
+		--s8: #eb6263;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .analysis {
+			--s1: #338ced;
+			--s2: #e76624;
+			--s3: #00a888;
+			--s4: #d28e05;
+			--s5: #e24d8b;
+			--s6: #0aac23;
+			--s7: #9887ef;
+			--s8: #eb6263;
+		}
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.chip {
+		background: var(--surface-2);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 0.35rem 0.9rem;
+	}
+	.chip.on {
+		background: var(--accent);
+		color: var(--accent-text);
+		border-color: var(--accent);
+	}
+	.donut {
+		position: relative;
+		width: 240px;
+		max-width: 100%;
+		margin: 0 auto;
+	}
+	.donut svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	/* The page's line charts keep a thin stroke at any size; the ring's dashes are in its own units. */
+	.donut circle {
+		vector-effect: none;
+		fill: none;
+		stroke-width: 6;
+		cursor: pointer;
+		transition: opacity 0.15s;
+	}
+	.donut circle.dim {
+		opacity: 0.3;
+	}
+	.centre {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		padding: 0 22%;
+		pointer-events: none;
+	}
+	.part {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		gap: 0.5rem;
+		text-align: left;
+		border-radius: 10px;
+	}
+	.part.on {
+		background: var(--surface-2);
+	}
+	.swatch {
+		flex: none;
+		width: 0.8rem;
+		height: 0.8rem;
+		border-radius: 4px;
+	}
+	.grow {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.inside {
+		padding: 0.25rem 0.5rem 0.5rem 1.8rem;
+		display: grid;
+		gap: 0.3rem;
+	}
+	.inside .row {
+		gap: 0.5rem;
+		align-items: baseline;
+	}
+</style>

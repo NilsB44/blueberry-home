@@ -92,6 +92,35 @@ def test_holdings_round_trip_and_are_checked(admin_client):
     assert admin_client.put("/api/economy", json=no_scale).status_code == 422
 
 
+def test_a_fund_valued_by_hand_and_tags_round_trip(admin_client):
+    fund = {
+        "name": "Global index",
+        "epic": "",
+        "quantity": 1,
+        "value": 52000,
+        "type": "Fund",
+        "region": "Global",
+    }
+    account = {
+        "name": "Avanza",
+        "kind": "investment",
+        "balance": 90000,
+        "rest": 38000,
+        "type": "Cash",
+    }
+    assert (
+        admin_client.put(
+            "/api/economy", json={"accounts": [account], "holdings": [fund]}
+        ).status_code
+        == 200
+    )
+    saved = admin_client.get("/api/economy").json()
+    assert saved["holdings"][0]["value"] == 52000 and saved["holdings"][0]["sector"] == ""
+    assert saved["accounts"][0]["rest"] == 38000 and saved["accounts"][0]["type"] == "Cash"
+    long_tag = {"holdings": [{**fund, "sector": "x" * 41}]}
+    assert admin_client.put("/api/economy", json=long_tag).status_code == 422
+
+
 def test_check_now_stores_the_mid_of_every_market_in_use(admin_client, ig):
     admin_client.put("/api/economy", json=HOLDINGS)
     r = admin_client.post("/api/economy/prices/check").json()

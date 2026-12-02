@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -182,6 +182,43 @@ test('accounts that holdings name take their value', () => {
 	assert.equal(syncAccounts(e, { V: PRICES.V }, '2026-12-03'), false);
 });
 
+test('a fund valued by hand, and the rest of an account that follows its holdings', () => {
+	const fund: Holding = { ...VOLVO, name: 'Index fund', epic: '', value: 50000, account: 'ISK' };
+	assert.equal(valueOf(fund, PRICES), 50000);
+	assert.equal(valueOf({ ...fund, value: 0 }, PRICES), null);
+	assert.deepEqual(missing({ ...fund, value: 0 }), ['Its IG market (press Find market), or its value typed by hand.']);
+	assert.deepEqual(missing(fund), []);
+	const e = { accounts: [{ name: 'ISK', kind: 'investment', balance: 0, rest: 2000 }], holdings: [{ ...VOLVO, account: 'ISK' }, fund] } as Economy;
+	assert.equal(heldValue(e, 'ISK', PRICES), 78000);
+	syncAccounts(e, PRICES, '2026-12-02');
+	assert.equal(e.accounts[0].balance, 80000);
+});
+
+test('splits everything owned by account, type, sector and region, loans left out', () => {
+	const e = {
+		accounts: [
+			{ name: 'ISK', kind: 'investment', balance: 30000, type: 'Cash' },
+			{ name: 'OKX', kind: 'investment', balance: 10000, type: 'Crypto', region: 'Global' },
+			{ name: 'Bank', kind: 'cash', balance: 0 },
+			{ name: 'CSN', kind: 'loan', balance: 99000 }
+		],
+		holdings: [{ ...VOLVO, account: 'ISK', sector: 'Industrials', region: 'Sweden' }]
+	} as Economy;
+	const list = pieces(e, PRICES, '2026-12-02');
+	assert.deepEqual(
+		list.map((p) => [p.name, p.account, p.value, p.type, p.sector, p.region]),
+		[
+			['Volvo', 'ISK', 28000, 'Stock', 'Industrials', 'Sweden'],
+			['ISK: the rest', 'ISK', 2000, 'Cash', 'Not set', 'Not set'],
+			['OKX', 'OKX', 10000, 'Crypto', 'Not set', 'Global']
+		]
+	);
+	const byType = slices(list, 'type');
+	assert.deepEqual(byType.map((s) => [s.label, s.value, s.share]), [['Stock', 28000, 0.7], ['Crypto', 10000, 0.25], ['Cash', 2000, 0.05]]);
+	const two = slices(list, 'name', 2);
+	assert.deepEqual(two.map((s) => [s.label, s.value]), [['Volvo', 28000], ['Other', 12000]]);
+});
+
 test('a balance below zero, like a loan alone, counts from where it started', () => {
 	const goal: Goal = { name: '', kind: 'net_worth', target: 0, accounts: ['CSN'], start: -300_000 };
 	assert.equal(progress(goal, -300_000), 0);
@@ -268,7 +305,7 @@ test('a holding says what it still needs before it can be saved', () => {
 	assert.deepEqual(missing(empty), [
 		'A name, like Cencora.',
 		'How many you own, more than 0.',
-		'Its IG market: press Find market, so it can be priced.'
+		'Its IG market (press Find market), or its value typed by hand.'
 	]);
 	// A cleared number field is null: an empty cost or alert counts as 0, an empty scale doesn't.
 	const cleared = { ...VOLVO, cost: null, alert_pct: null, scale: null, alert_days: 400 } as unknown as Holding;
