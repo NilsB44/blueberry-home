@@ -52,13 +52,25 @@ UNIT
 
 # The file's content is ignored: writing it can only start this same update, never anything else.
 # A press while an update runs is folded into that run; the API allows one press per 10 minutes.
+# update-hub.sh runs as $OWNER and must reach data/api. Docker creates data/ as root when it's
+# missing, which breaks that once data/ is private (chmod o-rwx), so give data/ to $OWNER.
+install -d -o "$OWNER" "$HUB_DIR/data"
+chown "$OWNER" "$HUB_DIR/data"
 [[ -d "$HUB_DIR/data/api" ]] || install -d -o "$OWNER" "$HUB_DIR/data/api"
+# The file must exist before the watch starts: PathChanged only sees writes to an existing file,
+# so the very first press (which would create it) went unnoticed. Owned like the folder, so the
+# API (which owns data/api) can write it; dated 1970 so it doesn't count as a press.
+REQUEST="$HUB_DIR/data/api/update-requested"
+if [[ ! -e "$REQUEST" ]]; then
+	install -m 644 -o "$(stat -c %u "$HUB_DIR/data/api")" /dev/null "$REQUEST"
+	touch -d @0 "$REQUEST"
+fi
 cat >/etc/systemd/system/hub-update.path <<UNIT
 [Unit]
 Description=Blueberry Home: update the hub when the owner asks for it
 
 [Path]
-PathChanged=$HUB_DIR/data/api/update-requested
+PathChanged=$REQUEST
 Unit=hub-update.service
 
 [Install]
