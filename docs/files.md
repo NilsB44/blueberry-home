@@ -10,6 +10,9 @@ phone (photos, videos, PDFs, anything), and pick them up on the laptop, or the o
 - Uploads go straight to disk, one file at a time, with a progress bar. A file that already
   exists is never overwritten: the new one becomes `photo (1).jpg`.
 - On a laptop you can drag files onto the page.
+- The owner's My files has a **Project** folder with this repository's docs (setup backlog,
+  milestones, plan, guides), refreshed on every update, so they can be read on the phone. It is
+  replaced each time, so don't keep your own files in it.
 - Delete is permanent. The nightly backup (see `pi-setup.md`) is the safety net.
 
 ## Where files live

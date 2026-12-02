@@ -14,3 +14,5 @@ Key moments in the project, oldest first. Add a line when something significant 
   read-only key; holdings valued with IG prices; electricity priced from SE3 spot prices;
   Hemnet, Booli and Prisjakt alerts will come in by email to a hub mailbox. Setup steps to do at
   the computer are tracked in [docs/BACKLOG.md](docs/BACKLOG.md).
+- 2026-12-02 Project docs (backlog, milestones, plan, guides) appear under My files → Project on the
+  hub, refreshed with every update, for reading on the phone.
