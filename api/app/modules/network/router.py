@@ -57,10 +57,11 @@ class Install(BaseModel):
 
 
 class Deploys(BaseModel):
-    # Distinct commits installed, and every install (the nightly rebuild counts as one).
+    # Versions installed: a rebuild of the same commit isn't a new one.
     versions: int
-    installs: int
     recent: list[Install]
+    # When an update last finished, new version or not (the log's modified time).
+    checked_at: datetime | None = None
     # When the owner last pressed "Update now"; it's still running while no install is newer.
     requested_at: datetime | None = None
 
@@ -165,22 +166,27 @@ def _internet(db: Session, now: datetime) -> Internet:
 
 def _deploys(recent: int = 20) -> Deploys:
     """Reads the install log that scripts/update-hub.sh appends to, newest first."""
+    path = get_settings().deploy_log_path
     try:
-        lines = get_settings().deploy_log_path.read_text().splitlines()
+        lines = path.read_text().splitlines()
+        checked_at = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
-        lines = []
-    installs = []
+        lines, checked_at = [], None
+    installs: list[Install] = []
     for line in lines:
         at, _, rest = line.partition(" ")
         commit, _, subject = rest.partition(" ")
+        # Older logs have a line for every rebuild; keep the first install of each version.
+        if installs and installs[-1].commit == commit:
+            continue
         try:
             installs.append(Install(at=datetime.fromisoformat(at), commit=commit, subject=subject))
         except ValueError:
             continue
     return Deploys(
-        versions=len({i.commit for i in installs}),
-        installs=len(installs),
+        versions=len(installs),
         recent=installs[::-1][:recent],
+        checked_at=checked_at,
         requested_at=_update_requested_at(),
     )
 

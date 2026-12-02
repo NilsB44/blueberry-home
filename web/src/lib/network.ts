@@ -42,7 +42,12 @@ export type ScanInfo = {
 
 export type Install = { at: string; commit: string; subject: string };
 
-export type Deploys = { versions: number; installs: number; recent: Install[]; requested_at: string | null };
+export type Deploys = {
+	versions: number;
+	recent: Install[];
+	checked_at: string | null;
+	requested_at: string | null;
+};
 
 export type Overview = {
 	internet: Internet;
