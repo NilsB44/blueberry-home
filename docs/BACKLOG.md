@@ -53,3 +53,19 @@ Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 
 Bank balances could be fetched through Enable Banking (PSD2), but only cash, and BankID consent
 has to be renewed every 90 to 180 days. Decide yes or no; no means banks stay typed in by hand.
+
+## 5. Dating page: request your Tinder and Hinge data
+
+Both take from a few hours to about a month to arrive by email. Request them again whenever you
+want fresh numbers; each import replaces the days it covers.
+
+1. Tinder: sign in at https://account.gotinder.com/data (or **Settings → Download my data** in the
+   app), confirm the email, then download the zip from the link Tinder emails you. Unzip it.
+2. Hinge: in the app, **Settings → Download my data** (under Account), then download the zip from
+   the email. Unzip it.
+3. On the hub, **Dating → Add data**: pick Tinder's `data.json` and Hinge's `matches.json`. Only
+   daily counts are saved; the files themselves (with your matches' messages) never leave your
+   device. Delete the zips after importing if you don't want to keep them.
+4. Under **Profiles**, add your current photo order for each app, and a new version each time you
+   change photos, so match rates can be compared per photo set.
+

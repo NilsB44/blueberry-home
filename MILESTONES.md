@@ -38,3 +38,8 @@ Key moments in the project, oldest first. Add a line when something significant 
 - 2026-12-02 CodeQL flagged 3 world-readable files. The Wi-Fi device list and the Pi security
   report are now owner-only (0600, owned like data/api). Uploaded shared files stay 0644 on
   purpose so Samba and Jellyfin can read them; that alert is dismissed as won't fix.
+- 2026-12-02 Dating page (owner-only): Tinder and Hinge exports are read in the browser and only
+  daily counts are saved, never the matches' names or messages. Counts can also be typed in, dates
+  logged, and profile versions (photo order, bio) compared by match rate. Photo analysis by AI
+  left out for now: match rate per photo set is the evidence that counts.
+
