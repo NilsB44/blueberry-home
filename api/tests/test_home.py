@@ -16,6 +16,7 @@ def test_only_games_start_in_a_folder(admin_client):
     assert on_home == {
         "trading",
         "economy",
+        "goals",
         "files",
         "network",
         "security",

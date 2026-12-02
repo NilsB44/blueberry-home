@@ -131,6 +131,25 @@ class Holding(BaseModel):
     alert_days: int = Field(default=7, ge=1, le=365)
 
 
+class Step(BaseModel):
+    name: Name
+    done: bool = False
+
+
+class LifeGoal(BaseModel):
+    """A goal outside money, on the goals page: a count towards a target, or a list of steps."""
+
+    name: Name
+    area: Literal["learning", "health", "social", "reading", "other"] = "other"
+    # The count so far and its target, like books read of 20. Not used when it has steps.
+    done: float = Field(default=0, ge=0, le=1e9)
+    target: float = Field(default=1, gt=0, le=1e9)
+    unit: Annotated[str, Field(max_length=20)] = ""
+    steps: list[Step] = Field(default_factory=list, max_length=50)
+    added: date
+    deadline: date | None = None
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -145,6 +164,8 @@ class Economy(BaseModel):
     # To compare with others the same age.
     born: int | None = Field(default=None, ge=1900, le=2100)
     holdings: list[Holding] = Field(default_factory=list, max_length=prices.MAX_MARKETS)
+    # Life goals live with the money ones, as the owner's goals page shows both.
+    life: list[LifeGoal] = Field(default_factory=list, max_length=100)
 
 
 @router.get("")

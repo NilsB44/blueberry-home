@@ -1,0 +1,264 @@
+/* The economy and goals pages, which share their look. Everything is under .econ, so these
+ * short class names never reach other pages. */
+
+.econ {
+	padding: 1rem 16px 2rem;
+	max-width: 720px;
+	margin: 0 auto;
+	display: grid;
+	gap: 1rem;
+}
+.econ h1,
+.econ h2,
+.econ p {
+	margin: 0;
+}
+.econ h2 {
+	font-size: 1.15rem;
+}
+.econ .row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.econ .saved {
+	margin-left: auto;
+}
+.econ nav {
+	display: flex;
+	gap: 0.25rem;
+	border-bottom: 1px solid var(--border);
+	overflow-x: auto;
+}
+.econ .tab {
+	background: none;
+	color: var(--muted);
+	border: 0;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	padding: 0.6rem 0.8rem;
+	white-space: nowrap;
+}
+.econ .tab.on {
+	color: var(--text);
+	border-color: var(--accent);
+	font-weight: 600;
+}
+.econ .stack {
+	display: grid;
+	gap: 0.6rem;
+}
+.econ .big {
+	font-size: 2rem;
+	font-weight: 700;
+}
+.econ .totals {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 0.25rem 1rem;
+}
+.econ .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.econ .line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	gap: 0.4rem;
+	align-items: center;
+}
+/* The name gets its own row so the fields stay usable on a phone. */
+.econ .line > :first-child {
+	grid-column: 1 / -1;
+}
+.econ .line select,
+.econ .grid select {
+	font: inherit;
+	color: inherit;
+	padding: 0.6rem 0.5rem;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+	min-width: 0;
+	width: 100%;
+}
+.econ input[type='checkbox'] {
+	width: auto;
+	flex: none;
+}
+.econ .grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 0.6rem;
+}
+.econ label {
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.9rem;
+}
+.econ .inline {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+.econ .short {
+	width: 5rem;
+}
+.econ .small {
+	font-size: 0.85rem;
+}
+.econ .wish {
+	display: grid;
+	gap: 0.5rem;
+}
+.econ .head {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+	width: 100%;
+}
+.econ .rules {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.4rem;
+}
+.econ .rules li {
+	display: flex;
+	gap: 0.5rem;
+	align-items: baseline;
+}
+.econ .mark {
+	width: 1.2rem;
+	text-align: center;
+	flex: none;
+}
+.econ .bar {
+	height: 0.5rem;
+	border-radius: 999px;
+	background: var(--border);
+	overflow: hidden;
+}
+.econ .bar > div {
+	height: 100%;
+	background: var(--accent);
+}
+.econ svg {
+	width: 100%;
+	height: 120px;
+	display: block;
+}
+.econ svg * {
+	fill: none;
+	vector-effect: non-scaling-stroke;
+}
+.econ polyline {
+	stroke: var(--accent);
+	stroke-width: 2;
+}
+.econ .target {
+	stroke: var(--muted);
+	stroke-dasharray: 4 4;
+}
+.econ .when {
+	stroke: var(--good);
+}
+.econ .split {
+	display: flex;
+	height: 0.9rem;
+	border-radius: 999px;
+	overflow: hidden;
+	gap: 2px;
+}
+.econ .dot {
+	display: inline-block;
+	width: 0.6rem;
+	height: 0.6rem;
+	border-radius: 50%;
+	margin-right: 0.45rem;
+}
+.econ .pct {
+	display: inline-block;
+	min-width: 2.6rem;
+}
+.econ .bar.thin {
+	display: block;
+	height: 0.3rem;
+}
+.econ .bar.thin > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+}
+.econ .goal {
+	display: grid;
+	gap: 0.4rem;
+}
+/* The goal chart: amounts on the left, labels over the plot. */
+.econ .plot {
+	position: relative;
+	margin: 0.6rem 0 0 3.6rem;
+}
+.econ .axis {
+	position: absolute;
+	left: -3.6rem;
+	width: 3.2rem;
+	text-align: right;
+	transform: translateY(-50%);
+	font-size: 0.72rem;
+	color: var(--muted);
+}
+.econ .tag {
+	position: absolute;
+	font-size: 0.75rem;
+	white-space: nowrap;
+}
+.econ .goal-tag {
+	right: 0;
+	transform: translateY(-120%);
+	color: var(--muted);
+}
+.econ .when-tag {
+	top: 0;
+	transform: translate(-50%, -100%);
+	color: var(--good);
+}
+.econ .ticks {
+	display: flex;
+	justify-content: space-between;
+	margin-left: 3.6rem;
+	font-size: 0.75rem;
+}
+.econ .gridline {
+	stroke: var(--border);
+}
+.econ .picks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 1rem;
+}
+.econ .ages {
+	display: grid;
+	grid-template-columns: auto repeat(3, minmax(0, 1fr));
+	gap: 0.25rem 0.5rem;
+	font-size: 0.85rem;
+}
+.econ input[type='range'] {
+	width: 100%;
+	accent-color: var(--accent);
+}
+.econ .ok {
+	color: var(--good);
+}
+.econ .no {
+	color: var(--danger);
+}
+.econ .goal-link {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 0.5rem;
+	text-decoration: none;
+	color: inherit;
+}

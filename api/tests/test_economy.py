@@ -117,3 +117,31 @@ def test_a_goal_can_start_below_zero(admin_client):
     }
     assert admin_client.put("/api/economy", json={"goals": [goal]}).status_code == 200
     assert admin_client.get("/api/economy").json()["goals"][0]["start"] == -300000
+
+
+def test_life_goals_round_trip(admin_client):
+    assert admin_client.get("/api/economy").json()["life"] == []
+    books = {
+        "name": "Read 20 books",
+        "area": "reading",
+        "done": 7,
+        "target": 20,
+        "unit": "books",
+        "steps": [],
+        "added": "2026-12-02",
+        "deadline": "2026-12-31",
+    }
+    spanish = books | {
+        "name": "Spanish",
+        "area": "learning",
+        "steps": [{"name": "A1", "done": True}],
+    }
+    admin_client.put("/api/economy", json={"life": [books, spanish]})
+    assert admin_client.get("/api/economy").json()["life"] == [books, spanish]
+    bad = {"life": [books | {"target": 0}]}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+
+
+def test_goals_tile_is_for_the_owner(admin_client):
+    tiles = {m["id"]: m for m in admin_client.get("/api/modules").json()}
+    assert tiles["goals"]["owner_only"] is True and tiles["goals"]["path"] == "/goals"
