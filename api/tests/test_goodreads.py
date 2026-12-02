@@ -1,27 +1,29 @@
-from datetime import date
-
 import httpx
 import pytest
 
 from app.modules.economy import goodreads
 
-THIS_YEAR = date.today().year
+
+def book(title: str) -> str:
+    # As the widget writes it: HTML inside a quoted script string, quotes and slashes escaped.
+    return (
+        r"<div class=\"gr_custom_each_container_\">\n"
+        r"<div class=\"gr_custom_book_container_\">"
+        rf"<a title=\"{title}\" href=\"https:\/\/www.goodreads.com\/review\/show\/1\">"
+        r"<img alt=\"x\" src=\"https:\/\/i.gr-assets.com\/1._SY75_.jpg\" \/><\/a><\/div>\n"
+        r"<\/div>\n"
+    )
 
 
-def item(title: str, read: str) -> str:
-    return f"<item><title>{title}</title><user_read_at>{read}</user_read_at></item>"
+def widget(*books: str) -> str:
+    return (
+        '  var widget_code = \'<div class=\\"gr_custom_container_\\">'
+        + "".join(books)
+        + "<\\/div>';\n  var widget_div = document.getElementById('gr_custom_widget_');\n"
+    )
 
 
-def feed(*items: str) -> str:
-    return f'<?xml version="1.0"?><rss version="2.0"><channel>{"".join(items)}</channel></rss>'
-
-
-SHELF = feed(
-    item("Dune", f"Sat, 15 Mar {THIS_YEAR} 00:00:00 -0700"),
-    item("Atomic Habits", f"Mon, 02 Jun {THIS_YEAR} 00:00:00 -0700"),
-    item("Old book", "Tue, 12 Mar 2019 00:00:00 -0700"),
-    item("Never dated", ""),
-)
+SHELF = widget(book("Atomic Habits"), book("Dune"), book("Tom &amp; Jerry: It\\'s on"))
 
 
 @pytest.fixture
@@ -32,43 +34,8 @@ def shelf(monkeypatch):
         asked.append(request.url)
         return httpx.Response(200, text=SHELF)
 
-    goodreads._cache.clear()
-    monkeypatch.setattr(
-        goodreads, "make_client", lambda: httpx.Client(transport=httpx.MockTransport(handle))
-    )
+    answering(monkeypatch, handle)
     return asked
-
-
-def test_parses_titles_and_read_days():
-    books = goodreads.parse(SHELF)
-    assert [b.title for b in books] == ["Dune", "Atomic Habits", "Old book", "Never dated"]
-    assert books[0].read == date(THIS_YEAR, 3, 15) and books[3].read is None
-
-
-def test_counts_books_read_this_year(admin_client, shelf):
-    assert admin_client.get("/api/economy/goodreads").json() == {
-        "configured": False,
-        "this_year": 0,
-        "by_year": {},
-        "recent": [],
-    }
-    admin_client.put("/api/economy", json={"goodreads_id": "196511066"})
-    r = admin_client.get("/api/economy/goodreads").json()
-    assert r == {
-        "configured": True,
-        "this_year": 2,
-        "by_year": {str(THIS_YEAR): 2, "2019": 1},
-        "recent": ["Atomic Habits", "Dune", "Old book"],
-    }
-    assert str(shelf[0]).startswith("https://www.goodreads.com/review/list_rss/196511066?")
-    # Cached: asked once.
-    admin_client.get("/api/economy/goodreads")
-    assert len(shelf) == 1
-
-
-def test_only_a_profile_number_is_kept(admin_client):
-    bad = {"goodreads_id": "196511066-nils/../../x"}
-    assert admin_client.put("/api/economy", json=bad).status_code == 422
 
 
 def answering(monkeypatch, handle):
@@ -78,6 +45,33 @@ def answering(monkeypatch, handle):
         "make_client",
         lambda: httpx.Client(transport=httpx.MockTransport(handle), follow_redirects=True),
     )
+
+
+def test_parses_titles_in_order():
+    assert goodreads.parse(SHELF) == ["Atomic Habits", "Dune", "Tom & Jerry: It's on"]
+    assert goodreads.parse(widget()) == []
+    assert goodreads.parse("<!DOCTYPE html><html>Sign in</html>") is None
+
+
+def test_lists_the_read_shelf(admin_client, shelf):
+    assert admin_client.get("/api/economy/goodreads").json() == {
+        "configured": False,
+        "titles": [],
+    }
+    admin_client.put("/api/economy", json={"goodreads_id": "12345678"})
+    r = admin_client.get("/api/economy/goodreads").json()
+    assert r == {"configured": True, "titles": ["Atomic Habits", "Dune", "Tom & Jerry: It's on"]}
+    url = shelf[0]
+    assert str(url).startswith("https://www.goodreads.com/review/custom_widget/12345678?")
+    assert url.params["shelf"] == "read" and url.params["sort"] == "date_read"
+    # Cached: asked once.
+    admin_client.get("/api/economy/goodreads")
+    assert len(shelf) == 1
+
+
+def test_only_a_profile_number_is_kept(admin_client):
+    bad = {"goodreads_id": "12345678-jane/../../x"}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -106,23 +100,9 @@ def test_follows_a_move_within_goodreads_only(admin_client, monkeypatch):
 
     admin_client.put("/api/economy", json={"goodreads_id": "1"})
     answering(monkeypatch, moved_to("www.goodreads.com"))
-    assert admin_client.get("/api/economy/goodreads").json()["this_year"] == 2
+    assert len(admin_client.get("/api/economy/goodreads").json()["titles"]) == 3
     answering(monkeypatch, moved_to("example.com"))
     assert admin_client.get("/api/economy/goodreads").status_code == 502
-
-
-def test_entities_and_cdata_in_the_feed_are_read():
-    xml = feed(
-        "<item><title><![CDATA[Sapiens: A Brief History]]></title>"
-        "<book_description><![CDATA[Fun&nbsp;read]]></book_description>"
-        "<user_read_at><![CDATA[Fri, 03 Jan 2025 00:00:00 -0800]]></user_read_at></item>",
-        item("Tom &amp; Jerry", ""),
-    )
-    books = goodreads.parse(xml)
-    assert [(b.title, b.read) for b in books] == [
-        ("Sapiens: A Brief History", date(2025, 1, 3)),
-        ("Tom & Jerry", None),
-    ]
 
 
 def test_only_for_the_owner(client):

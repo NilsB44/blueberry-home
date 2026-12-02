@@ -1,61 +1,61 @@
-"""Books read, from the RSS feed of a Goodreads "read" shelf.
+"""Books on a Goodreads "read" shelf, from the shelf widget of a public profile.
 
-Goodreads closed its API to new developers in 2020, but a public profile's shelves still have
-RSS feeds that need no login. Only the profile's number is stored, in the owner's economy.
+Goodreads closed its API to new developers in 2020 and retired the shelf RSS feeds in October
+2026. The widget it offers for blogs still needs no login. It lists titles but no read dates,
+so a goal counts the books that appear on the shelf after it was set. Only the profile's number
+is stored, in the owner's economy.
 """
 
 import html
 import re
 import time
-from datetime import date
-from email.utils import parsedate_to_datetime
 
 import httpx
-from pydantic import BaseModel
 
-FEED = "https://www.goodreads.com/review/list_rss/{user_id}"
-# A page of the feed holds up to 100 books; this many pages covers any shelf worth counting.
-MAX_PAGES = 10
+WIDGET = "https://www.goodreads.com/review/custom_widget/{user_id}"
+# Newest first, so a book read after a goal was set is always within the list.
+NUM_BOOKS = 200
 # Asked at most this often, so opening the goals page doesn't hammer Goodreads.
 TTL = 3600
 
-
-class Book(BaseModel):
-    title: str
-    read: date | None
-
-
-_cache: dict[str, tuple[float, list[Book]]] = {}
+_cache: dict[str, tuple[float, list[str]]] = {}
 
 
 class GoodreadsError(Exception):
     """Why the shelf couldn't be read, in words for the goals page."""
 
 
-def _tag(item: str, name: str) -> str:
-    m = re.search(rf"<{name}>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{name}>", item, re.S)
-    return html.unescape(m.group(1)).strip() if m else ""
+def parse(script: str) -> list[str] | None:
+    """The book titles in the widget, or None when the answer isn't a widget.
+
+    The widget is a script that writes HTML held in a quoted string, one book per container."""
+    m = re.search(r"var widget_code = '((?:\\.|[^'\\])*)'", script)
+    if not m:
+        return None
+    page = re.sub(r"\\(.)", lambda c: "\n" if c.group(1) == "n" else c.group(1), m.group(1))
+    titles = []
+    for book in page.split('class="gr_custom_book_container')[1:]:
+        t = re.search(r'title="([^"]*)"', book)
+        if t:
+            titles.append(html.unescape(t.group(1)).strip()[:200])
+    return titles
 
 
-def parse(xml: str) -> list[Book]:
-    """The books in one page of the feed, with the day each was read (None: not entered).
-
-    Read with patterns rather than an XML parser, so an HTML entity in a book's description
-    can't make the whole shelf unreadable."""
-    books = []
-    for item in re.findall(r"<item>(.*?)</item>", xml, re.S):
-        raw = _tag(item, "user_read_at")
-        try:
-            read = parsedate_to_datetime(raw).date() if raw else None
-        except (TypeError, ValueError):
-            read = None
-        books.append(Book(title=_tag(item, "title")[:200], read=read))
-    return books
-
-
-def _page(client: httpx.Client, user_id: str, page: int) -> str:
+def books_read(client: httpx.Client, user_id: str) -> list[str]:
+    """The titles on the read shelf, most recently read first, cached for an hour."""
+    cached = _cache.get(user_id)
+    if cached and time.monotonic() - cached[0] < TTL:
+        return cached[1]
+    params = {
+        "shelf": "read",
+        "num_books": NUM_BOOKS,
+        "sort": "date_read",
+        "order": "d",
+        # Goodreads keeps a widget's books by this id, so a new one gets a fresh list.
+        "widget_id": f"read-{int(time.time())}",
+    }
     try:
-        resp = client.get(FEED.format(user_id=user_id), params={"shelf": "read", "page": page})
+        resp = client.get(WIDGET.format(user_id=user_id), params=params)
     except httpx.HTTPError as e:
         raise GoodreadsError("Couldn't reach Goodreads; try again in a while.") from e
     if resp.url.host != "www.goodreads.com":
@@ -63,39 +63,22 @@ def _page(client: httpx.Client, user_id: str, page: int) -> str:
     if resp.status_code == 404:
         raise GoodreadsError(f"Goodreads has no profile {user_id}; paste your profile link again.")
     if resp.status_code != 200:
-        raise GoodreadsError(f"Goodreads answered {resp.status_code}; is the profile public?")
-    if "<rss" not in resp.text[:2000]:
+        raise GoodreadsError(f"Goodreads answered {resp.status_code}; try again in a while.")
+    titles = parse(resp.text)
+    if titles is None:
         raise GoodreadsError(
-            "Goodreads sent a page instead of your shelf, so the profile is probably private. "
-            "On Goodreads: Settings → Privacy → Who can view my profile → anyone."
+            "Goodreads sent a page instead of your shelf. On Goodreads: Settings → Privacy → "
+            "Profile → visible to anyone."
         )
-    return resp.text
-
-
-def books_read(client: httpx.Client, user_id: str) -> list[Book]:
-    """Every book on the read shelf, cached for an hour."""
-    cached = _cache.get(user_id)
-    if cached and time.monotonic() - cached[0] < TTL:
-        return cached[1]
-    books: list[Book] = []
-    for page in range(1, MAX_PAGES + 1):
-        found = parse(_page(client, user_id, page))
-        books += found
-        if len(found) < 100:
-            break
-    _cache[user_id] = (time.monotonic(), books)
-    return books
+    _cache[user_id] = (time.monotonic(), titles)
+    return titles
 
 
 def make_client() -> httpx.Client:
-    # Goodreads moves feeds between addresses, so redirects are followed, but only within
-    # goodreads.com (checked above). It turns away clients that don't look like a feed reader.
+    # Redirects are followed, but only within goodreads.com (checked above).
     return httpx.Client(
         timeout=15,
         follow_redirects=True,
         max_redirects=3,
-        headers={
-            "User-Agent": "Mozilla/5.0 (compatible; BlueberryHome feed reader)",
-            "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.5",
-        },
+        headers={"User-Agent": "Mozilla/5.0 (compatible; BlueberryHome shelf reader)"},
     )

@@ -74,9 +74,17 @@ export type LifeGoal = {
 	steps: { name: string; done: boolean }[];
 	added: string;
 	deadline: string | null;
-	// done is the books read this year on Goodreads.
+	// done is the books on the Goodreads read shelf that aren't in seen (the shelf when first counted).
 	goodreads?: boolean;
+	seen?: string[] | null;
 };
+
+/** Counts a Goodreads goal from the read shelf's titles: the books added since it was set. */
+export function countShelf(g: LifeGoal, titles: string[]) {
+	g.seen ??= titles;
+	const before = new Set(g.seen);
+	g.done = titles.filter((t) => !before.has(t)).length;
+}
 
 /** The profile number from a Goodreads profile link (or the number itself), or null. */
 export const goodreadsId = (link: string) => link.match(/(?:user\/show\/|^)(\d{1,12})/)?.[1] ?? null;

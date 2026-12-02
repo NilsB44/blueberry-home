@@ -131,6 +131,7 @@ def test_life_goals_round_trip(admin_client):
         "added": "2026-12-02",
         "deadline": "2026-12-31",
         "goodreads": False,
+        "seen": None,
     }
     spanish = books | {
         "name": "Spanish",
