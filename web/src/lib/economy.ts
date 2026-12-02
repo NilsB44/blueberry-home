@@ -1,7 +1,7 @@
 /** The owner's economy page. The API only stores this; every sum and rule is worked out here. */
 
 export type AccountKind = 'cash' | 'investment' | 'pension' | 'property' | 'loan' | 'other';
-// monthly: saved into it on the 25th. since: the day balance was entered (YYYY-MM-DD).
+// monthly: saved into it on the 25th, or for a loan paid off on the 25th. since: the day balance was entered (YYYY-MM-DD).
 export type Account = { name: string; kind: AccountKind; balance: number; monthly?: number; since?: string | null };
 export type Subscription = { name: string; price: number; period: 'month' | 'year' };
 export type Rules = {
@@ -18,12 +18,46 @@ export type Rules = {
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
 // earned: what the earn apps have paid in all, in USD, for the costs page.
 export type Earned = { earnapp: number; honeygain: number };
+// net_worth: what the chosen accounts are worth, loans taken off; dividends: SEK a year from them;
+// debt: what is owed on the chosen loans. investments: from before accounts could be chosen.
+export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';
+// accounts: the names of the accounts it counts; empty for the kind's default (see pick).
+// start: its value when it was set, to measure progress from (for debts and balances below zero).
+export type Goal = { name: string; kind: GoalKind; target: number; accounts?: string[]; start?: number | null };
+// The assumptions every goal is projected with, in % a year.
+export type Growth = { return_pct: number; dividend_pct: number };
+// One month's totals, noted when the page is opened, for each goal's history.
+// balances: each account's value by name, loans as what is owed.
+export type Snapshot = { month: string; balances: Record<string, number> };
+// A share, index or coin priced daily from IG. epic: IG's id for its market. cost: SEK paid for all of it.
+// fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
+// (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
+export type Holding = {
+	name: string;
+	epic: string;
+	quantity: number;
+	cost: number;
+	fx_epic: string;
+	scale: number;
+	account: string;
+	// A push when the price moves alert_pct % within alert_days. 0: none.
+	alert_pct: number;
+	alert_days: number;
+};
+// Each market's price by day (YYYY-MM-DD), oldest first, as IG quoted it.
+export type Prices = Record<string, Record<string, number>>;
 export type Economy = {
 	accounts: Account[];
 	subscriptions: Subscription[];
 	rules: Rules;
 	wishlist: WishItem[];
 	earned: Earned;
+	goals: Goal[];
+	growth: Growth;
+	history: Snapshot[];
+	// Birth year, to compare with others the same age. null: not set.
+	born: number | null;
+	holdings: Holding[];
 };
 
 export const KINDS: { id: AccountKind; label: string }[] = [
@@ -34,6 +68,9 @@ export const KINDS: { id: AccountKind; label: string }[] = [
 	{ id: 'other', label: 'Other' },
 	{ id: 'loan', label: 'Loans' }
 ];
+
+// The kinds the yearly return grows, and that pay dividends. The rest only grow by their monthly saving.
+const GROWS: AccountKind[] = ['investment', 'pension'];
 
 /** Today, or another day, as YYYY-MM-DD in local time. */
 export const isoDate = (d = new Date()) =>
@@ -49,9 +86,12 @@ const lastPayday = (day: string) => {
  * already holds that day's saving. */
 export const paydays = (since: string, today: string) => Math.max(0, lastPayday(today) - lastPayday(since));
 
-/** The part of a balance that is monthly savings added since it was last entered. Not for loans. */
-export const projected = (a: Account, today = isoDate()) =>
-	a.kind === 'loan' || !a.monthly || !a.since ? 0 : a.monthly * paydays(a.since, today);
+/** The part of a balance that is monthly savings added since it was last entered. For a loan it is
+ * what was paid off, as a negative number, and never more than was owed. */
+export function projected(a: Account, today = isoDate()) {
+	const added = !a.monthly || !a.since ? 0 : a.monthly * paydays(a.since, today);
+	return a.kind === 'loan' ? -Math.min(a.balance, added) : added;
+}
 
 export const current = (a: Account, today = isoDate()) => a.balance + projected(a, today);
 
@@ -61,16 +101,143 @@ export function rebase(a: Account, today = isoDate()) {
 	a.since = today;
 }
 
-const signed = (a: Account) => (a.kind === 'loan' ? -a.balance : current(a));
+const signed = (a: Account, today: string) => (a.kind === 'loan' ? -current(a, today) : current(a, today));
 
-export const netWorth = (accounts: Account[]) => accounts.reduce((s, a) => s + signed(a), 0);
+export const netWorth = (accounts: Account[], today = isoDate()) => accounts.reduce((s, a) => s + signed(a, today), 0);
 
-export const totalOf = (accounts: Account[], kind: AccountKind) =>
-	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a), 0);
+export const totalOf = (accounts: Account[], kind: AccountKind, today = isoDate()) =>
+	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a, today), 0);
+
+/** Note this month's balances in the history, replacing an earlier note from the same month.
+ * Returns whether anything changed. Keeps 50 years. */
+export function record(e: Economy, today = isoDate()) {
+	if (!e.accounts.length) return false;
+	const balances: Record<string, number> = {};
+	for (const a of e.accounts) balances[a.name] = (balances[a.name] ?? 0) + Math.round(current(a, today));
+	const s: Snapshot = { month: today.slice(0, 7), balances };
+	const last = e.history.at(-1);
+	if (last && JSON.stringify(last) === JSON.stringify(s)) return false;
+	if (last?.month === s.month) e.history[e.history.length - 1] = s;
+	else e.history.push(s);
+	if (e.history.length > 600) e.history.shift();
+	return true;
+}
+
+/** A goal's value in each noted month, counting the accounts it counts today. */
+export function historyOf(goal: Goal, e: Economy) {
+	const chosen = pick(goal, e.accounts);
+	return e.history.map((h) => {
+		const sum = (f: (a: Account) => boolean) =>
+			[...new Set(chosen.filter(f).map((a) => a.name))].reduce((s, n) => s + (h.balances[n] ?? 0), 0);
+		const owned = sum((a) => a.kind !== 'loan');
+		const owed = sum((a) => a.kind === 'loan');
+		const value = {
+			net_worth: owned - owed,
+			investments: owned - owed,
+			dividends: (sum((a) => GROWS.includes(a.kind)) * e.growth.dividend_pct) / 100,
+			debt: owed
+		}[goal.kind];
+		return { month: h.month, value };
+	});
+}
+
+/** What Avanza's customers held there, by age, in SEK (Avanza, October 2021, via RikaTillsammans).
+ * Not total net worth: Sweden has no wealth statistics by age since 2007. */
+export const AVANZA_BY_AGE: { age: number; median: number; mean: number }[] = [
+	{ age: 30, median: 38_820, mean: 161_176 },
+	{ age: 35, median: 56_031, mean: 252_739 },
+	{ age: 40, median: 77_192, mean: 382_972 },
+	{ age: 45, median: 84_462, mean: 460_029 },
+	{ age: 50, median: 76_337, mean: 547_542 },
+	{ age: 55, median: 80_013, mean: 614_295 },
+	{ age: 60, median: 100_252, mean: 766_863 },
+	{ age: 65, median: 120_020, mean: 789_538 }
+];
 
 export const monthly = (s: Subscription) => (s.period === 'month' ? s.price : s.price / 12);
 
 export const subscriptionsPerMonth = (subs: Subscription[]) => subs.reduce((s, x) => s + monthly(x), 0);
+
+export const GOAL_KINDS: { id: GoalKind; label: string }[] = [
+	{ id: 'net_worth', label: 'Balance' },
+	{ id: 'dividends', label: 'Dividends/year' },
+	{ id: 'debt', label: 'Loans owed' }
+];
+
+/** A goal's name, or else what kind it is. */
+export const label = (g: Goal) => g.name || (GOAL_KINDS.find((k) => k.id === g.kind)?.label ?? 'Investments');
+
+/** The accounts a goal counts: the ones it names, or else all of them (all loans, for a debt goal;
+ * investments, for a goal from before accounts could be chosen). */
+export function pick(goal: Goal, accounts: Account[]) {
+	if (goal.accounts?.length) return accounts.filter((a) => goal.accounts!.includes(a.name));
+	if (goal.kind === 'debt') return accounts.filter((a) => a.kind === 'loan');
+	if (goal.kind === 'investments') return accounts.filter((a) => a.kind === 'investment');
+	return accounts;
+}
+
+/** A goal's value month by month from today, for up to `years`, and the first month it reaches
+ * the target (0: already there; null: not within `years`). Savings, payoffs and growth are monthly.
+ * A debt goal is reached when what is owed falls to the target or below. */
+export function project(goal: Goal, all: Account[], g: Growth, today = isoDate(), years = 50) {
+	const accounts = pick(goal, all);
+	const sum = (f: (a: Account) => number, grows: boolean) =>
+		accounts.filter((a) => a.kind !== 'loan' && GROWS.includes(a.kind) === grows).reduce((s, a) => s + f(a), 0);
+	const save = (a: Account) => a.monthly ?? 0;
+	let grow = sum((a) => current(a, today), true);
+	let flat = sum((a) => current(a, today), false);
+	const growSave = sum(save, true);
+	const flatSave = sum(save, false);
+	const loans = accounts.filter((a) => a.kind === 'loan').map((a) => ({ owed: current(a, today), pay: save(a) }));
+	const owed = () => loans.reduce((s, l) => s + l.owed, 0);
+	const rate = (1 + g.return_pct / 100) ** (1 / 12) - 1;
+	const value = {
+		net_worth: () => grow + flat - owed(),
+		investments: () => grow + flat - owed(),
+		dividends: () => (grow * g.dividend_pct) / 100,
+		debt: owed
+	}[goal.kind];
+	const done = (v: number) => (goal.kind === 'debt' ? v <= goal.target : v >= goal.target);
+	const points = [value()];
+	let reached: number | null = done(points[0]) ? 0 : null;
+	for (let m = 1; m <= years * 12; m++) {
+		grow = grow * (1 + rate) + growSave;
+		flat += flatSave;
+		for (const l of loans) l.owed = Math.max(0, l.owed - l.pay);
+		points.push(value());
+		if (reached === null && done(points[m])) reached = m;
+	}
+	return { points, reached };
+}
+
+/** How far along a goal is, from 0 to 1. Savings count from zero; a debt goal, or a balance that
+ * starts below zero (like a loan alone), counts from its value when the goal was set. */
+export function progress(goal: Goal, now: number) {
+	const clamp = (x: number) => Math.min(1, Math.max(0, x));
+	const start = goal.start ?? now;
+	if (goal.kind === 'debt') {
+		if (now <= goal.target) return 1;
+		return start > goal.target ? clamp((start - now) / (start - goal.target)) : 0;
+	}
+	if (now >= goal.target) return 1;
+	if (goal.target > 0 && now >= 0) return clamp(now / goal.target);
+	return start < goal.target ? clamp((now - start) / (goal.target - start)) : 0;
+}
+
+/** The month `months` after today's, as "March 2029". */
+export const monthName = (months: number, today = new Date()) =>
+	new Date(today.getFullYear(), today.getMonth() + months, 1).toLocaleDateString('en-GB', {
+		month: 'long',
+		year: 'numeric'
+	});
+
+/** "2 years 4 months", "5 months", "now". */
+export function span(months: number) {
+	const y = Math.floor(months / 12);
+	const m = months % 12;
+	const part = (n: number, w: string) => (n ? `${n} ${w}${n === 1 ? '' : 's'}` : '');
+	return [part(y, 'year'), part(m, 'month')].filter(Boolean).join(' ') || 'now';
+}
 
 /** Yes/no questions to answer honestly before buying; a "yes" passes. */
 export const QUESTIONS: { id: string; text: string }[] = [
@@ -142,3 +309,42 @@ const pct = (part: number, whole: number) => `${round((part / whole) * 100)}%`;
 
 const fmt = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 });
 export const sek = (n: number) => fmt.format(n);
+
+/** A market's price on a day, or the last one before it; null when there is none yet. */
+export function priceOn(prices: Prices, epic: string, day?: string) {
+	const series = prices[epic] ?? {};
+	let found: number | null = null;
+	for (const d of Object.keys(series).sort()) if (!day || d <= day) found = series[d];
+	return found;
+}
+
+/** A holding's value in SEK on a day (the latest without one), or null while a price is missing. */
+export function valueOf(h: Holding, prices: Prices, day?: string) {
+	const price = priceOn(prices, h.epic, day);
+	const fx = h.fx_epic ? priceOn(prices, h.fx_epic, day) : 1;
+	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
+}
+
+/** All holdings' value in SEK, on each day that has prices for every one of them. */
+export function valueHistory(holdings: Holding[], prices: Prices) {
+	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[h.epic] ?? {})))].sort();
+	const out: { day: string; value: number }[] = [];
+	for (const day of days) {
+		const values = holdings.map((h) => valueOf(h, prices, day));
+		if (values.every((v) => v !== null)) out.push({ day, value: values.reduce((s: number, v) => s + v!, 0) });
+	}
+	return out;
+}
+
+/** Sets each account that holdings name to their value today. Returns whether anything changed. */
+export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
+	let changed = false;
+	for (const a of e.accounts) {
+		const held = e.holdings.filter((h) => h.account && h.account === a.name);
+		const values = held.map((h) => valueOf(h, prices));
+		if (!held.length || values.some((v) => v === null)) continue;
+		const sum = Math.round(values.reduce((s: number, v) => s + v!, 0));
+		if (sum !== a.balance || a.since !== today) (a.balance = sum), (a.since = today), (changed = true);
+	}
+	return changed;
+}

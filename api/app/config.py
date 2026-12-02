@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -67,6 +68,11 @@ class Settings(BaseSettings):
     # The daily Honeygain lucky pot reminder; its topic and hour are on the earn apps page.
     # Off in tests.
     honeygain_reminder: bool = True
+    # Every evening: store the day's electricity price and value the economy page's holdings
+    # with IG's prices. Off in tests.
+    holding_prices: bool = True
+    # Electricity spot prices (elprisetjustnu.se) for this zone: SE1 north to SE4 south.
+    electricity_zone: Literal["SE1", "SE2", "SE3", "SE4"] = "SE3"
     # A line per install, appended by scripts/update-hub.sh on the Pi.
     deploy_log_path: Path = Path("./data/deploys.log")
     # Trading: the watcher reads prices from IG's API (keys from My Account on IG). Everything

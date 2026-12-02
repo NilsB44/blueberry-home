@@ -20,8 +20,38 @@
 		{ name: 'Domain renewal (auto-renew, from year two)', paid: '$11.20 a year', month: usd(11.2) / 12 },
 		{ name: 'Claude Pro', paid: '$20 a month', month: usd(20) }
 	];
+	// The Pi's power, estimated: a Pi 5 with an SSD, fan and the hub's containers, around the
+	// clock, plus the adapter's loss. The Pi can't measure its own draw; change it here if a plug
+	// meter says otherwise.
+	const WATTS = 7;
+	const KWH_MONTH = (WATTS * 24 * 30) / 1000;
+	// On top of the spot price: energy tax and a typical grid fee per kWh, then 25% VAT on all.
+	const FEES = 0.7;
+	const allIn = (spot: number) => (spot + FEES) * 1.25;
+
+	type Slot = { start: string; sek: number };
+	type Electricity = { zone: string; today: Slot[]; tomorrow: Slot[]; month_average: number | null; error: string };
+	let el = $state<Electricity | null>(null);
+	$effect(() => {
+		api<Electricity>('/electricity')
+			.then((r) => (el = r))
+			.catch(() => (el = null));
+	});
+
+	const power = $derived(el?.month_average == null ? null : KWH_MONTH * allIn(el.month_average));
+	const running = $derived(
+		power === null
+			? RUNNING
+			: [...RUNNING, { name: `Pi electricity, about ${WATTS} W all day`, paid: `${KWH_MONTH.toFixed(1)} kWh a month`, month: power }]
+	);
 	const oneOff = ONE_OFF.reduce((s, x) => s + x.sek, 0);
-	const perMonth = RUNNING.reduce((s, x) => s + x.month, 0);
+	const perMonth = $derived(running.reduce((s, x) => s + x.month, 0));
+
+	const ore = (sek: number) => `${Math.round(sek * 100)} öre`;
+	const hour = (iso: string) => iso.slice(11, 16);
+	// The slot that is on now, and the cheapest of a day.
+	const nowSlot = (slots: Slot[]) => slots.findLast((x) => new Date(x.start) <= new Date());
+	const cheapest = (slots: Slot[]) => slots.reduce((a, b) => (b.sek < a.sek ? b : a));
 
 	let e = $state<Economy | null>(null);
 	let error = $state('');
@@ -83,14 +113,46 @@
 		<table>
 			<thead><tr><th>Item</th><th>Paid</th><th class="num">SEK a month</th></tr></thead>
 			<tbody>
-				{#each RUNNING as x}
+				{#each running as x}
 					<tr><td>{x.name}</td><td>{x.paid}</td><td class="num">{sek(x.month)}</td></tr>
 				{/each}
 				<tr><th>Total</th><td></td><th class="num">{sek(perMonth)}</th></tr>
 			</tbody>
 		</table>
 		<p class="muted small">{sek(perMonth * 12)} a year.</p>
+		{#if power !== null}
+			<p class="muted small">
+				Electricity at the last month's spot average plus about {ore(FEES)} tax and grid fee per kWh, and VAT.
+			</p>
+		{/if}
 	</div>
+
+	{#if el}
+		<div class="card stack">
+			<h2>Electricity, {el.zone}</h2>
+			{#if el.error}<p class="error">{el.error}</p>{/if}
+			{#each [['Today', el.today], ['Tomorrow', el.tomorrow]] as const as [day, slots]}
+				{#if slots.length}
+					{@const top = Math.max(...slots.map((x) => x.sek), 0.01)}
+					{@const low = cheapest(slots)}
+					<p>
+						<strong>{day}</strong>
+						{#if day === 'Today' && nowSlot(slots)}now {ore(nowSlot(slots)!.sek)},{/if}
+						cheapest {ore(low.sek)} at {hour(low.start)}
+					</p>
+					<svg viewBox="0 0 {slots.length} 40" preserveAspectRatio="none" role="img" aria-label="{day}'s prices">
+						{#each slots as x, i}
+							<rect class:now={day === 'Today' && x === nowSlot(slots)} x={i + 0.1} width="0.8" y={40 - (Math.max(0, x.sek) / top) * 40} height={(Math.max(0, x.sek) / top) * 40} />
+						{/each}
+					</svg>
+					<div class="row muted small"><span>00:00</span><span>23:59</span></div>
+				{:else if day === 'Tomorrow'}
+					<p class="muted small">Tomorrow's prices come around 13:00.</p>
+				{/if}
+			{/each}
+			<p class="muted small">Spot prices without tax, grid fee or VAT, from elprisetjustnu.se.</p>
+		</div>
+	{/if}
 
 	<div class="card stack">
 		<h2>Earned</h2>
@@ -113,6 +175,12 @@
 				Earned <strong>{sek(earned)}</strong>, so <strong>{sek(Math.max(0, oneOff - earned))}</strong>
 				of the one-off cost is still to pay back.
 			</p>
+			{#if power !== null}
+				<p class="muted small">
+					The Pi's power costs about {sek(power)} a month, so the earn apps make a profit once they bring in more than
+					${(power / USD).toFixed(2)} a month together.
+				</p>
+			{/if}
 		{/if}
 		{#if error}<p class="error">{error}</p>{/if}
 	</div>
@@ -170,5 +238,19 @@
 	.num {
 		text-align: right;
 		white-space: nowrap;
+	}
+	svg {
+		width: 100%;
+		height: 60px;
+	}
+	rect {
+		fill: var(--accent);
+		opacity: 0.5;
+	}
+	rect.now {
+		opacity: 1;
+	}
+	.error {
+		color: var(--danger);
 	}
 </style>

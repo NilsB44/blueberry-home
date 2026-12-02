@@ -9,3 +9,8 @@ Key moments in the project, oldest first. Add a line when something significant 
 - 2026-11-09 Economy page. Plans for Pi-hole, movies and plants (Plants page).
 - 2026-11-17 Pi 5 set up and live at hub.home, updating itself every night. Bandwidth sharing: EarnApp running, Pawns on hold. Earn apps page.
 - 2026-11-17 Economy page: monthly savings per account, added automatically every 25th.
+- 2026-12-02 Decisions: away access stays on Tailscale only; Honeygain gets a daily reminder
+  instead of automation; no broker logins on the Pi (Avanza, Nordnet stay manual), OKX through a
+  read-only key; holdings valued with IG prices; electricity priced from SE3 spot prices;
+  Hemnet, Booli and Prisjakt alerts will come in by email to a hub mailbox. Setup steps to do at
+  the computer are tracked in [docs/BACKLOG.md](docs/BACKLOG.md).

@@ -70,3 +70,50 @@ def test_earned_round_trips_and_defaults_to_zero(admin_client):
     assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 3.5, "honeygain": 2.27}
     negative = {"earned": {"earnapp": -1}}
     assert admin_client.put("/api/economy", json=negative).status_code == 422
+
+
+def test_goals_round_trip_with_default_growth(admin_client):
+    e = admin_client.get("/api/economy").json()
+    assert e["goals"] == [] and e["growth"] == {"return_pct": 7, "dividend_pct": 3}
+    goals = [
+        {
+            "name": "Avanza 100k",
+            "kind": "net_worth",
+            "target": 100000,
+            "accounts": ["Avanza"],
+            "start": None,
+        },
+        {"name": "", "kind": "dividends", "target": 1000, "accounts": [], "start": None},
+        {"name": "Debt free", "kind": "debt", "target": 0, "accounts": [], "start": 250000},
+    ]
+    admin_client.put("/api/economy", json={"goals": goals, "growth": {"return_pct": 5}})
+    e = admin_client.get("/api/economy").json()
+    assert e["goals"] == goals
+    assert e["growth"] == {"return_pct": 5, "dividend_pct": 3}
+    bad = {"goals": [{"kind": "crypto", "target": 1}]}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+    bad = {"growth": {"dividend_pct": -1}}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+
+
+def test_history_and_birth_year_round_trip(admin_client):
+    e = admin_client.get("/api/economy").json()
+    assert e["history"] == [] and e["born"] is None
+    month = {"month": "2026-12", "balances": {"Avanza": 62000, "CSN": 20000}}
+    admin_client.put("/api/economy", json={"history": [month], "born": 1996})
+    e = admin_client.get("/api/economy").json()
+    assert e["history"] == [month] and e["born"] == 1996
+    bad = {"history": [month | {"month": "December"}]}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+
+
+def test_a_goal_can_start_below_zero(admin_client):
+    goal = {
+        "name": "Loan gone",
+        "kind": "net_worth",
+        "target": 0,
+        "accounts": ["CSN"],
+        "start": -300000,
+    }
+    assert admin_client.put("/api/economy", json={"goals": [goal]}).status_code == 200
+    assert admin_client.get("/api/economy").json()["goals"][0]["start"] == -300000

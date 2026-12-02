@@ -1,5 +1,5 @@
 """The owner's economy: accounts and loans, subscriptions, a wishlist checked against
-purchase rules, and what the earn apps have made (shown on the costs page).
+purchase rules, savings goals, and what the earn apps have made (shown on the costs page).
 
 Like the home-screen layout, the web app owns the meaning (net worth, totals, which rules pass);
 the API only checks the shape and size and stores it.
@@ -8,13 +8,16 @@ the API only checks the shape and size and stores it.
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+import httpx
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlmodel import select
 
 from app.auth.deps import DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy import okx
-from app.modules.economy.models import EconomyData
+from app.modules.economy import okx, prices
+from app.modules.economy.models import EconomyData, MarketPrice
+from app.modules.trading import watcher as ig
 
 router = APIRouter(prefix="/api/economy", tags=["economy"])
 
@@ -29,7 +32,8 @@ class Account(BaseModel):
     # A loan's balance is what is owed, as a positive number; it counts against net worth.
     kind: Literal["cash", "investment", "pension", "property", "loan", "other"]
     balance: Amount
-    # Saved into it on the 25th of each month; the web app adds it for each 25th after since.
+    # Saved into it on the 25th of each month (paid off, for a loan); the web app adds it (or
+    # takes it off) for each 25th after since.
     monthly: Positive = 0
     # The day balance was last entered. None: before monthly savings existed.
     since: date | None = None
@@ -75,6 +79,58 @@ class Earned(BaseModel):
     honeygain: Positive = 0
 
 
+class Goal(BaseModel):
+    name: Annotated[str, Field(max_length=60)] = ""
+    # net_worth: what the chosen accounts are worth, loans taken off; dividends: SEK a year from
+    # them; debt: what is owed on the chosen loans, reached at or below the target.
+    # investments: from before accounts could be chosen.
+    kind: Literal["net_worth", "investments", "dividends", "debt"]
+    target: Positive
+    # Account names. Empty: all accounts (all loans, for a debt goal).
+    accounts: list[Name] = Field(default_factory=list, max_length=100)
+    # Its value when it was set, to measure progress from (a balance can start below zero).
+    start: Amount | None = None
+
+
+class Growth(BaseModel):
+    """The assumptions every goal is projected with."""
+
+    return_pct: float = Field(default=7, ge=-50, le=100)
+    dividend_pct: float = Field(default=3, ge=0, le=100)
+
+
+class Snapshot(BaseModel):
+    """One month's balances, noted by the web app, for each goal's history."""
+
+    month: Annotated[str, Field(pattern=r"^\d{4}-\d{2}$")]
+    # Each account's value by name; a loan's is what is owed.
+    balances: dict[Name, Amount] = Field(default_factory=dict, max_length=100)
+
+
+Epic = Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9._-]*$")]
+
+
+class Holding(BaseModel):
+    """A share, index or coin valued every day from IG's price (see prices.py)."""
+
+    name: Name
+    # IG's id for the market, found with the trading page's market search.
+    epic: Epic
+    quantity: Amount
+    # What was paid for all of it, in SEK, for the gain.
+    cost: Positive = 0
+    # For a market quoted in another currency: IG's market for that currency in SEK, e.g. USD/SEK.
+    fx_epic: Epic = ""
+    # IG's price times this is the price in the market's currency, e.g. 0.01 for prices in cents.
+    scale: float = Field(default=1, gt=0, le=1e6)
+    # The account whose balance becomes this holding's value, together with the others naming it.
+    account: Annotated[str, Field(max_length=60)] = ""
+    # Push to the trading page's ntfy topic when the price moves this many % within alert_days
+    # (then quiet for alert_days). 0: no alert.
+    alert_pct: float = Field(default=0, ge=0, le=1000)
+    alert_days: int = Field(default=7, ge=1, le=365)
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -82,6 +138,13 @@ class Economy(BaseModel):
     wishlist: list[WishItem] = Field(default_factory=list, max_length=100)
     # For the costs page.
     earned: Earned = Field(default_factory=Earned)
+    goals: list[Goal] = Field(default_factory=list, max_length=50)
+    growth: Growth = Field(default_factory=Growth)
+    # One a month, 50 years.
+    history: list[Snapshot] = Field(default_factory=list, max_length=600)
+    # To compare with others the same age.
+    born: int | None = Field(default=None, ge=1900, le=2100)
+    holdings: list[Holding] = Field(default_factory=list, max_length=prices.MAX_MARKETS)
 
 
 @router.get("")
@@ -98,6 +161,39 @@ def put_economy(economy: Economy, user: OwnerUser, db: DbSession) -> Economy:
     db.add(row)
     db.commit()
     return economy
+
+
+class PriceHistory(BaseModel):
+    # Each market's price by day (YYYY-MM-DD), oldest first.
+    prices: dict[str, dict[date, float]]
+    ig_configured: bool
+    error: str
+
+
+@router.get("/prices")
+def get_prices(_: OwnerUser, db: DbSession) -> PriceHistory:
+    """The stored daily prices of the markets the holdings use."""
+    epics = prices.epics_in_use(db)
+    out: dict[str, dict[date, float]] = {e: {} for e in epics}
+    rows = db.exec(
+        select(MarketPrice).where(MarketPrice.epic.in_(epics)).order_by(MarketPrice.day)
+    ).all()
+    for r in rows:
+        out[r.epic][r.day] = r.price
+    return PriceHistory(prices=out, ig_configured=ig.ig_configured(), error=prices.state.error)
+
+
+@router.post("/prices/check")
+def check_prices(user: OwnerUser, db: DbSession) -> PriceHistory:
+    """Reads today's prices now instead of waiting for the evening's check."""
+    try:
+        with ig.make_client() as client:
+            prices.check_now(client, db)
+    except ig.IgError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach IG") from e
+    return get_prices(user, db)
 
 
 class OkxBalance(BaseModel):

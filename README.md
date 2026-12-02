@@ -2,7 +2,9 @@
 
 A self-hosted, ad-free app suite for the home network, built to run on a Raspberry Pi 5 (8 GB).
 No logins, one dashboard, many modules: poker tools, file sharing, multiplayer Tetris, network
-and security checks and more. See [docs/plan.md](docs/plan.md) for the full roadmap.
+and security checks and more. See [docs/plan.md](docs/plan.md) for the full roadmap,
+[MILESTONES.md](MILESTONES.md) for what happened when, and [docs/BACKLOG.md](docs/BACKLOG.md) for
+setup steps still to do.
 
 **No Pi yet?** Your laptop can stand in for it: it runs the same containers and your phone
 connects over Wi-Fi. Step-by-step, plus a tour of what to try: [docs/try-it-now.md](docs/try-it-now.md).
