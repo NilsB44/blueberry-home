@@ -39,6 +39,19 @@
 	let open = $state<number | null>(null);
 	// The goal shown in full, and the What if tab's numbers, which are never saved.
 	let goal = $state<number | null>(null);
+	// The goal being set up or edited; saved into the goals only with Save goal.
+	let draft = $state<Goal | null>(null);
+
+	// Save the draft. A new goal, or one now counting something else, measures progress from today.
+	function saveGoal() {
+		const d = $state.snapshot(draft!) as Goal;
+		const old = goal === null ? null : e!.goals[goal];
+		const same = old && old.kind === d.kind && String(old.accounts ?? []) === String(d.accounts ?? []);
+		if (!same || d.start == null) d.start = plan(d, e!).now;
+		if (goal === null) goal = e!.goals.push(d) - 1;
+		else e!.goals[goal] = d;
+		draft = null;
+	}
 	let w = $state({ extra: 0, return_pct: 7, dividend_pct: 3 });
 	// The holdings' daily prices from IG, and the market search for a holding's field.
 	type PriceHistory = { prices: Prices; ig_configured: boolean; error: string };
@@ -57,9 +70,12 @@
 					last = JSON.stringify(r);
 					record(r);
 					// Goals from before accounts could be chosen: "investments only" becomes those accounts.
-					for (const g of r.goals)
+					for (const g of r.goals) {
 						if (g.kind === 'investments')
 							(g.accounts = pick(g, r.accounts).map((a) => a.name)), (g.kind = 'net_worth');
+						// Goals saved before progress was measured from where they started: from today.
+						g.start ??= project(g, r.accounts, r.growth).points[0];
+					}
 					w = { extra: 0, ...r.growth };
 					e = r;
 					return loadPrices(api<PriceHistory>('/economy/prices'));
@@ -368,11 +384,68 @@
 			</div>
 		{:else if tab === 'Goals'}
 			{@const g = goal === null ? null : e.goals[goal]}
-			{#if g}
+			{#if draft}
+				{@const d = draft}
+				<div class="card stack">
+					<h2>{goal === null ? 'New goal' : 'Edit goal'}</h2>
+					<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Avanza 100k" /></label>
+					<div class="grid">
+						<label>
+							Goal for
+							<select
+								bind:value={d.kind}
+								onchange={() => {
+									if (d.kind === 'debt') (d.accounts = []), (d.target = 0);
+								}}
+							>
+								{#each GOAL_KINDS as k}<option value={k.id}>{k.label}</option>{/each}
+							</select>
+						</label>
+						<label>
+							{d.kind === 'debt' ? 'Owed at most (SEK)' : d.kind === 'dividends' ? 'SEK a year' : 'Target (SEK)'}
+							<input type="number" min="0" step="any" bind:value={d.target} />
+						</label>
+					</div>
+					<p class="muted small">
+						Counts {d.accounts?.length ? 'the accounts ticked' : d.kind === 'debt' ? 'all loans' : 'all accounts'}.
+						Tick some to count only those.{d.kind === 'debt' ? ' 0 means paid off.' : ''}
+					</p>
+					<div class="picks">
+						{#each [...new Set(e.accounts.filter((a) => d.kind !== 'debt' || a.kind === 'loan').map((a) => a.name))] as n}
+							<label class="inline">
+								<input
+									type="checkbox"
+									checked={d.accounts?.includes(n) ?? false}
+									onchange={(ev) => {
+										const on = (ev.currentTarget as HTMLInputElement).checked;
+										d.accounts = on ? [...(d.accounts ?? []), n] : (d.accounts ?? []).filter((x) => x !== n);
+									}}
+								/>
+								{n}
+							</label>
+						{/each}
+					</div>
+					<div class="row">
+						<button type="button" onclick={saveGoal} disabled={!(d.target >= 0)}>Save goal</button>
+						<button type="button" class="ghost" onclick={() => (draft = null)}>Cancel</button>
+						{#if goal !== null}
+							<button
+								type="button"
+								class="ghost saved"
+								onclick={() => (e!.goals.splice(goal!, 1), (goal = null), (draft = null))}
+							>Remove</button>
+						{/if}
+					</div>
+				</div>
+			{:else if g}
+
 				{@const p = plan(g, e)}
 				{@const h = historyOf(g, e)}
 				{@const hc = chart(h.map((x) => x.value), g.target, Math.max(1, h.length - 1))}
-				<button type="button" class="ghost back" onclick={() => (goal = null)}>← All goals</button>
+				<div class="row">
+					<button type="button" class="ghost" onclick={() => (goal = null)}>← All goals</button>
+					<button type="button" class="ghost saved" onclick={() => (draft = { ...$state.snapshot(g) })}>Edit goal</button>
+				</div>
 				<div class="card stack">
 					<h2>{label(g)}</h2>
 					<p class="big">
@@ -416,53 +489,11 @@
 					</div>
 					<p class="muted small">A point is saved each month you open this page, so the line grows over time.</p>
 				</div>
-				<div class="card stack">
-					<h2>Edit</h2>
-					<div class="line">
-						<input bind:value={g.name} maxlength="60" placeholder="Name, like Avanza 100k" aria-label="Name" />
-						<select
-							bind:value={g.kind}
-							onchange={() => {
-								if (g.kind === 'debt') (g.accounts = []), (g.target = 0), (g.start = plan(g, e!).now);
-							}}
-							aria-label="Goal for"
-						>
-							{#each GOAL_KINDS as k}<option value={k.id}>{k.label}</option>{/each}
-						</select>
-						<input type="number" min="0" step="any" bind:value={g.target} aria-label="Target" />
-						<button
-							type="button"
-							class="ghost"
-							onclick={() => (e!.goals.splice(goal!, 1), (goal = null))}
-							aria-label="Remove"
-						>✕</button>
-					</div>
-					<p class="muted small">
-						Counts {g.accounts?.length ? 'the accounts ticked' : g.kind === 'debt' ? 'all loans' : 'all accounts'}.
-						Tick some to count only those.
-					</p>
-					<div class="picks">
-						{#each [...new Set(e.accounts.filter((a) => g.kind !== 'debt' || a.kind === 'loan').map((a) => a.name))] as n}
-							<label class="inline">
-								<input
-									type="checkbox"
-									checked={g.accounts?.includes(n) ?? false}
-									onchange={(ev) => {
-										const on = (ev.currentTarget as HTMLInputElement).checked;
-										g.accounts = on ? [...(g.accounts ?? []), n] : (g.accounts ?? []).filter((x) => x !== n);
-										if (g.kind === 'debt') g.start = plan(g, e!).now;
-									}}
-								/>
-								{n}
-							</label>
-						{/each}
-					</div>
-				</div>
 			{:else}
 				<div class="card stack">
 					{#each e.goals as g, i (i)}
 						{@const p = plan(g, e)}
-						<button type="button" class="option goal" onclick={() => (goal = i)}>
+						<button type="button" class="option goal" onclick={() => ((goal = i), (draft = null))}>
 							<span class="row">
 								<span>{label(g)}</span>
 								<span class="muted small saved">
@@ -479,8 +510,8 @@
 						type="button"
 						class="ghost"
 						onclick={() => {
-							e!.goals.push({ name: '', kind: 'net_worth', target: 100_000 });
-							goal = e!.goals.length - 1;
+							draft = { name: '', kind: 'net_worth', target: 100_000, accounts: [] };
+							goal = null;
 						}}
 					>
 						Add a goal
@@ -730,7 +761,8 @@
 	.line > :first-child {
 		grid-column: 1 / -1;
 	}
-	.line select {
+	.line select,
+	.grid select {
 		font: inherit;
 		color: inherit;
 		padding: 0.6rem 0.5rem;
@@ -852,9 +884,6 @@
 	.goal {
 		display: grid;
 		gap: 0.4rem;
-	}
-	.back {
-		justify-self: start;
 	}
 	.picks {
 		display: flex;

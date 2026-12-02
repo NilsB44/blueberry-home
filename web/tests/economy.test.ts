@@ -181,3 +181,13 @@ test('accounts that holdings name take their value', () => {
 	// A missing price leaves the balance as it was.
 	assert.equal(syncAccounts(e, { V: PRICES.V }, '2026-12-03'), false);
 });
+
+test('a balance below zero, like a loan alone, counts from where it started', () => {
+	const goal: Goal = { name: '', kind: 'net_worth', target: 0, accounts: ['CSN'], start: -300_000 };
+	assert.equal(progress(goal, -300_000), 0);
+	assert.equal(progress(goal, -75_000), 0.75);
+	assert.equal(progress(goal, 0), 1);
+	assert.equal(progress({ ...goal, start: null }, -300_000), 0);
+	// Savings still count from zero.
+	assert.equal(progress({ name: '', kind: 'net_worth', target: 100_000, start: 50_000 }, 60_000), 0.6);
+});

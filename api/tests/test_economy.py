@@ -105,3 +105,15 @@ def test_history_and_birth_year_round_trip(admin_client):
     assert e["history"] == [month] and e["born"] == 1996
     bad = {"history": [month | {"month": "December"}]}
     assert admin_client.put("/api/economy", json=bad).status_code == 422
+
+
+def test_a_goal_can_start_below_zero(admin_client):
+    goal = {
+        "name": "Loan gone",
+        "kind": "net_worth",
+        "target": 0,
+        "accounts": ["CSN"],
+        "start": -300000,
+    }
+    assert admin_client.put("/api/economy", json={"goals": [goal]}).status_code == 200
+    assert admin_client.get("/api/economy").json()["goals"][0]["start"] == -300000
