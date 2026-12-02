@@ -18,12 +18,19 @@ export type Rules = {
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
 // earned: what the earn apps have paid in all, in USD, for the costs page.
 export type Earned = { earnapp: number; honeygain: number };
+// net_worth and investments are balances; dividends is SEK a year.
+export type GoalKind = 'net_worth' | 'investments' | 'dividends';
+export type Goal = { name: string; kind: GoalKind; target: number };
+// The assumptions every goal is projected with, in % a year.
+export type Growth = { return_pct: number; dividend_pct: number };
 export type Economy = {
 	accounts: Account[];
 	subscriptions: Subscription[];
 	rules: Rules;
 	wishlist: WishItem[];
 	earned: Earned;
+	goals: Goal[];
+	growth: Growth;
 };
 
 export const KINDS: { id: AccountKind; label: string }[] = [
@@ -71,6 +78,54 @@ export const totalOf = (accounts: Account[], kind: AccountKind) =>
 export const monthly = (s: Subscription) => (s.period === 'month' ? s.price : s.price / 12);
 
 export const subscriptionsPerMonth = (subs: Subscription[]) => subs.reduce((s, x) => s + monthly(x), 0);
+
+export const GOAL_KINDS: { id: GoalKind; label: string }[] = [
+	{ id: 'net_worth', label: 'Net worth' },
+	{ id: 'investments', label: 'Investments only' },
+	{ id: 'dividends', label: 'Dividends/year' }
+];
+
+// The kinds the yearly return grows. The rest only grow by their monthly saving.
+const GROWS: AccountKind[] = ['investment', 'pension'];
+
+/** A goal's value month by month from today, for up to `years`, and the first month it reaches
+ * the target (0: already there; null: not within `years`). Savings and growth are monthly. */
+export function project(goal: Goal, accounts: Account[], g: Growth, today = isoDate(), years = 50) {
+	const growing = goal.kind === 'net_worth' ? GROWS : ['investment'];
+	const sum = (f: (a: Account) => number, grows: boolean) =>
+		accounts.filter((a) => a.kind !== 'loan' && growing.includes(a.kind) === grows).reduce((s, a) => s + f(a), 0);
+	const save = (a: Account) => a.monthly ?? 0;
+	let grow = sum((a) => current(a, today), true);
+	let flat = goal.kind === 'net_worth' ? netWorth(accounts) - grow : 0;
+	const growSave = sum(save, true);
+	const flatSave = goal.kind === 'net_worth' ? sum(save, false) : 0;
+	const rate = (1 + g.return_pct / 100) ** (1 / 12) - 1;
+	const value = () => (goal.kind === 'dividends' ? (grow * g.dividend_pct) / 100 : grow + flat);
+	const points = [value()];
+	let reached: number | null = points[0] >= goal.target ? 0 : null;
+	for (let m = 1; m <= years * 12; m++) {
+		grow = grow * (1 + rate) + growSave;
+		flat += flatSave;
+		points.push(value());
+		if (reached === null && points[m] >= goal.target) reached = m;
+	}
+	return { points, reached };
+}
+
+/** The month `months` after today's, as "March 2029". */
+export const monthName = (months: number, today = new Date()) =>
+	new Date(today.getFullYear(), today.getMonth() + months, 1).toLocaleDateString('en-GB', {
+		month: 'long',
+		year: 'numeric'
+	});
+
+/** "2 years 4 months", "5 months", "now". */
+export function span(months: number) {
+	const y = Math.floor(months / 12);
+	const m = months % 12;
+	const part = (n: number, w: string) => (n ? `${n} ${w}${n === 1 ? '' : 's'}` : '');
+	return [part(y, 'year'), part(m, 'month')].filter(Boolean).join(' ') || 'now';
+}
 
 /** Yes/no questions to answer honestly before buying; a "yes" passes. */
 export const QUESTIONS: { id: string; text: string }[] = [

@@ -2,21 +2,26 @@
 	import { api } from '#lib/api.ts';
 	import {
 		current,
+		GOAL_KINDS,
 		isoDate,
 		judge,
 		KINDS,
 		monthly,
+		monthName,
 		netWorth,
+		project,
 		projected,
 		rebase,
 		sek,
+		span,
 		subscriptionsPerMonth,
 		totalOf,
-		type Economy
+		type Economy,
+		type Goal
 	} from '#lib/economy.ts';
 	import { session } from '#lib/session.svelte.ts';
 
-	const TABS = ['Overview', 'Subscriptions', 'Purchases'] as const;
+	const TABS = ['Overview', 'Goals', 'Subscriptions', 'Purchases'] as const;
 	let tab = $state<(typeof TABS)[number]>('Overview');
 	let e = $state<Economy | null>(null);
 	let error = $state('');
@@ -55,6 +60,17 @@
 	});
 
 	const today = () => new Date().toISOString().slice(0, 10);
+
+	// The chart runs a bit past the month a goal is reached, or 30 years when it isn't.
+	function chart(goal: Goal, e: Economy) {
+		const { points, reached } = project(goal, e.accounts, e.growth);
+		const months = reached === null ? 360 : Math.min(600, Math.max(12, Math.ceil(reached * 1.25)));
+		const shown = points.slice(0, months + 1);
+		const top = Math.max(goal.target, ...shown) * 1.05 || 1;
+		const y = (v: number) => 100 - (Math.max(0, v) / top) * 100;
+		const line = shown.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' ');
+		return { now: points[0], reached, months, line, target: y(goal.target), dot: reached && (reached / months) * 300 };
+	}
 
 	// A number typed into a field, or null while it is empty or half-typed.
 	const typed = (ev: Event) => {
@@ -143,6 +159,54 @@
 					Add an account or loan
 				</button>
 			</div>
+		{:else if tab === 'Goals'}
+			<div class="card stack">
+				<h2>Assumptions</h2>
+				<div class="grid">
+					<label>Yearly return (%) <input type="number" min="-50" max="100" step="any" bind:value={e.growth.return_pct} /></label>
+					<label>Dividend yield (%) <input type="number" min="0" max="100" step="any" bind:value={e.growth.dividend_pct} /></label>
+				</div>
+				<p class="muted small">
+					The return grows Investments and Pension accounts, with dividends reinvested. Other accounts grow only by
+					their monthly saving. Dividends a year are your investments times the yield.
+				</p>
+			</div>
+			{#each e.goals as g, i (i)}
+				{@const c = chart(g, e)}
+				<div class="card stack">
+					<div class="line">
+						<input bind:value={g.name} maxlength="60" placeholder="Name, like Avanza 100k" aria-label="Name" />
+						<select bind:value={g.kind} aria-label="Goal for">
+							{#each GOAL_KINDS as k}<option value={k.id}>{k.label}</option>{/each}
+						</select>
+						<input type="number" min="0" step="any" bind:value={g.target} aria-label="Target" />
+						<button type="button" class="ghost" onclick={() => e!.goals.splice(i, 1)} aria-label="Remove">✕</button>
+					</div>
+					<div class="row small">
+						<span>{sek(c.now)} of {sek(g.target)}{g.kind === 'dividends' ? ' a year' : ''}</span>
+						<span class="muted saved">{g.target ? Math.min(100, Math.floor((c.now / g.target) * 100)) : 100}%</span>
+					</div>
+					<div class="bar"><div style:width="{g.target ? Math.min(100, (c.now / g.target) * 100) : 100}%"></div></div>
+					<p>
+						{#if c.reached === 0}
+							<span class="ok">Reached</span>
+						{:else if c.reached}
+							Expected <strong>{monthName(c.reached)}</strong> <span class="muted">· in {span(c.reached)}</span>
+						{:else}
+							<span class="no">Not within 50 years</span> <span class="muted small">at this saving and return</span>
+						{/if}
+					</p>
+					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Projection">
+						<line class="target" x1="0" x2="300" y1={c.target} y2={c.target} />
+						<polyline points={c.line} />
+						{#if c.dot}<line class="when" x1={c.dot} x2={c.dot} y1="0" y2="100" />{/if}
+					</svg>
+					<div class="row muted small"><span>Today</span><span class="saved">{monthName(c.months)}</span></div>
+				</div>
+			{/each}
+			<button type="button" class="ghost" onclick={() => e!.goals.push({ name: '', kind: 'investments', target: 100_000 })}>
+				Add a goal
+			</button>
 		{:else if tab === 'Subscriptions'}
 			<div class="card stack">
 				<p class="muted small">Subscriptions cost</p>
@@ -370,6 +434,36 @@
 		width: 1.2rem;
 		text-align: center;
 		flex: none;
+	}
+	.bar {
+		height: 0.5rem;
+		border-radius: 999px;
+		background: var(--border);
+		overflow: hidden;
+	}
+	.bar > div {
+		height: 100%;
+		background: var(--accent);
+	}
+	svg {
+		width: 100%;
+		height: 120px;
+		display: block;
+	}
+	svg * {
+		fill: none;
+		vector-effect: non-scaling-stroke;
+	}
+	polyline {
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	.target {
+		stroke: var(--muted);
+		stroke-dasharray: 4 4;
+	}
+	.when {
+		stroke: var(--good);
 	}
 	.ok {
 		color: var(--good);
