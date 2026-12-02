@@ -1,0 +1,38 @@
+# Economy
+
+Balances are typed in by hand, with one exception: an account whose name contains **OKX** gets
+an **Update from OKX** button. Pressing it fetches your total OKX balance (all accounts, valued
+in USD by OKX) and converts it to SEK with the ECB's daily rate. Nothing runs in the background.
+
+## Why only OKX
+
+Other sources were looked into (December 2026) and left manual on purpose:
+
+- **Banks** (Danske Bank, Swedbank, SEB...): possible through PSD2 aggregators such as Enable
+  Banking, but cash only, and BankID consent has to be renewed every 90 to 180 days.
+- **Avanza**: no official API. The unofficial one needs your password and TOTP secret on the Pi,
+  which would give full account access.
+- **Nordnet**: has an official API but is not onboarding new users.
+- **Trine, Enerfip, Montrose**: no public API.
+
+## Setting up the OKX key
+
+1. On OKX (web): Profile > API > Create API key. Pick **Read** permission only. The hub checks
+   this with OKX on every fetch and refuses a key that can trade or withdraw.
+2. Bind the key to your home's public IP address, so a leaked key is useless anywhere else.
+3. Put the key, secret and passphrase in the `.env` next to `compose.yml` on the Pi:
+
+   ```
+   HUB_OKX_API_KEY=...
+   HUB_OKX_SECRET_KEY=...
+   HUB_OKX_PASSPHRASE=...
+   ```
+
+   Accounts made at my.okx.com (EU, the default) use `eea.okx.com`. For an account at
+   www.okx.com, also set `HUB_OKX_BASE_URL=https://www.okx.com`.
+4. Keep `.env` private: `chmod 600 .env`. It is never committed (see `.gitignore`).
+5. Restart: `docker compose up -d`.
+
+The key is only sent to OKX, signed per request, and never shown on the page or in errors.
+Errors show OKX's code only, such as 50110 (IP not allowed) or 50113 (wrong signature).
+To revoke access, delete the key on OKX.

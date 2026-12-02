@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -76,6 +77,15 @@ class Settings(BaseSettings):
     ig_password: str = ""
     # A demo account's key can only see prices and play money, never your real account.
     ig_demo: bool = True
+    # Economy: your OKX balance, fetched when you press refresh. Use a read-only key (the hub
+    # refuses any other); see docs/economy.md. EU accounts (my.okx.com) use eea.okx.com,
+    # others www.okx.com.
+    okx_api_key: SecretStr = SecretStr("")
+    okx_secret_key: SecretStr = SecretStr("")
+    okx_passphrase: SecretStr = SecretStr("")
+    okx_base_url: str = "https://eea.okx.com"
+    # USD to SEK for the OKX balance: the ECB's daily rate, no key needed.
+    fx_url: str = "https://api.frankfurter.dev/v1/latest"
 
 
 @lru_cache

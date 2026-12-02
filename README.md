@@ -54,7 +54,7 @@ connects over Wi-Fi. Step-by-step, plus a tour of what to try: [docs/try-it-now.
 - **Economy (owner only):** net worth from your accounts and loans (savings, investments, pension,
   property, mortgage), subscriptions with their monthly and yearly total, and a wishlist where each
   purchase is checked against rules before you buy: a 7-day wait (30 for big ones), a share of net
-  worth, an emergency buffer, hours of work, cost per use, and a few yes/no questions. Amounts in SEK.
+  worth, an emergency buffer, hours of work, cost per use, and a few yes/no questions. Amounts in SEK. An account named OKX can fetch its balance on demand with a read-only key (see [docs/economy.md](docs/economy.md)).
 - **Plants:** the plan for plant sensors and self-watering (an ESP32 per plant, the Pi as hub),
   with phases, pros and cons, and a shopping list. Nothing reads sensors yet.
 - Caddy serves everything over HTTPS on the LAN at `https://hub.home` with its own local CA.

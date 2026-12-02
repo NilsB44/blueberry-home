@@ -54,6 +54,24 @@
 		return () => clearTimeout(t);
 	});
 
+	// The OKX account's balance, fetched on demand with the hub's read-only key.
+	let fetching = $state(false);
+	let okxNote = $state('');
+	async function fromOkx(a: Economy['accounts'][number]) {
+		fetching = true;
+		okxNote = '';
+		try {
+			const r = await api<{ usd: number; sek: number; usd_sek: number }>('/economy/okx', { method: 'POST' });
+			a.balance = Math.round(r.sek);
+			a.since = isoDate();
+			okxNote = `$${r.usd.toFixed(2)} at ${r.usd_sek.toFixed(2)} SEK per USD.`;
+		} catch (err) {
+			okxNote = (err as Error).message;
+		} finally {
+			fetching = false;
+		}
+	}
+
 	const today = () => new Date().toISOString().slice(0, 10);
 
 	// A number typed into a field, or null while it is empty or half-typed.
@@ -115,6 +133,14 @@
 						/>
 						<button type="button" class="ghost" onclick={() => e!.accounts.splice(i, 1)} aria-label="Remove">✕</button>
 					</div>
+					{#if /okx/i.test(a.name)}
+						<p class="small muted">
+							<button type="button" class="ghost" disabled={fetching} onclick={() => fromOkx(a)}>
+								{fetching ? 'Fetching…' : 'Update from OKX'}
+							</button>
+							{okxNote}
+						</p>
+					{/if}
 					{#if a.kind !== 'loan'}
 						<label class="inline small muted">
 							Saved on the 25th each month

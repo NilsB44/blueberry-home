@@ -8,11 +8,12 @@ the API only checks the shape and size and stores it.
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.auth.deps import DbSession, OwnerUser
 from app.auth.models import utcnow
+from app.modules.economy import okx
 from app.modules.economy.models import EconomyData
 
 router = APIRouter(prefix="/api/economy", tags=["economy"])
@@ -97,3 +98,18 @@ def put_economy(economy: Economy, user: OwnerUser, db: DbSession) -> Economy:
     db.add(row)
     db.commit()
     return economy
+
+
+class OkxBalance(BaseModel):
+    usd: float
+    sek: float
+    usd_sek: float
+
+
+@router.post("/okx")
+def okx_balance(user: OwnerUser) -> OkxBalance:
+    """Fetch the OKX total now. A POST, so a link or prefetch can't trigger it."""
+    try:
+        return OkxBalance(**okx.balance())
+    except okx.OkxError as e:
+        raise HTTPException(503 if not okx.configured() else 502, str(e)) from e

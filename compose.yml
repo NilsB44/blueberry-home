@@ -54,6 +54,11 @@ services:
       HUB_IG_USERNAME: ${HUB_IG_USERNAME:-}
       HUB_IG_PASSWORD: ${HUB_IG_PASSWORD:-}
       HUB_IG_DEMO: ${HUB_IG_DEMO:-true}
+      # A read-only OKX key for the economy page (see docs/economy.md).
+      HUB_OKX_API_KEY: ${HUB_OKX_API_KEY:-}
+      HUB_OKX_SECRET_KEY: ${HUB_OKX_SECRET_KEY:-}
+      HUB_OKX_PASSPHRASE: ${HUB_OKX_PASSPHRASE:-}
+      HUB_OKX_BASE_URL: ${HUB_OKX_BASE_URL:-https://eea.okx.com}
       # Written weekly by scripts/pi-security-check.py into ./data/api on the Pi.
       HUB_HOST_REPORT_PATH: /srv/data/host-security.json
       # Written every 5 minutes by scripts/pi-network-scan.py into ./data/api on the Pi.
