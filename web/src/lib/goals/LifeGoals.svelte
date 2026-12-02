@@ -168,7 +168,7 @@
 {:else}
 	<div class="card stack">
 		{#each sorted as { g, i } (i)}
-			<div class="life">
+			<div class="with-icons">
 				<button type="button" class="option goal" onclick={() => (open = i)}>
 					<span class="row">
 						<span>{icon(g)} {g.name}</span>
@@ -177,8 +177,9 @@
 					<span class="bar thin"><span style:width="{lifeProgress(g) * 100}%"></span></span>
 				</button>
 				{#if !g.steps.length && !g.goodreads && lifeProgress(g) < 1}
-					<button type="button" class="ghost" onclick={() => bump(g, 1)} aria-label="Add one to {g.name}">+1</button>
+					<button type="button" class="ghost icon" onclick={() => bump(g, 1)} aria-label="Add one to {g.name}">+1</button>
 				{/if}
+				<button type="button" class="ghost icon" onclick={() => ((open = i), edit(g))} aria-label="Edit {g.name}" title="Edit">✎</button>
 			</div>
 		{:else}
 			<p class="muted">No life goals yet. Add one, like reading 20 books this year or training 3 times a week.</p>
@@ -186,14 +187,3 @@
 		<button type="button" class="ghost" onclick={() => ((open = null), edit(null))}>Add a goal</button>
 	</div>
 {/if}
-
-<style>
-	.life {
-		display: flex;
-		gap: 0.4rem;
-		align-items: stretch;
-	}
-	.life .goal {
-		flex: 1;
-	}
-</style>

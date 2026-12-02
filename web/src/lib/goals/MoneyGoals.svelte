@@ -170,16 +170,25 @@
 					{ done: progress(b.g, b.p.now), reached: b.p.reached }
 				)
 			) as { g, i, p } (i)}
-			<button type="button" class="option goal" onclick={() => ((goal = i), (draft = null))}>
-				<span class="row">
-					<span>{label(g)}</span>
-					<span class="muted small saved">
-						{Math.floor(progress(g, p.now) * 100)}% ·
-						{p.reached === 0 ? 'reached' : p.reached === null ? 'not in 50 years' : monthName(p.reached)}
+			<div class="with-icons">
+				<button type="button" class="option goal" onclick={() => ((goal = i), (draft = null))}>
+					<span class="row">
+						<span>{label(g)}</span>
+						<span class="muted small saved">
+							{Math.floor(progress(g, p.now) * 100)}% ·
+							{p.reached === 0 ? 'reached' : p.reached === null ? 'not in 50 years' : monthName(p.reached)}
+						</span>
 					</span>
-				</span>
-				<span class="bar thin"><span style:width="{progress(g, p.now) * 100}%"></span></span>
-			</button>
+					<span class="bar thin"><span style:width="{progress(g, p.now) * 100}%"></span></span>
+				</button>
+				<button
+					type="button"
+					class="ghost icon"
+					onclick={() => ((goal = i), (draft = { ...$state.snapshot(g) }))}
+					aria-label="Edit {label(g)}"
+					title="Edit">✎</button
+				>
+			</div>
 		{:else}
 			<p class="muted">No goals yet. Add one, like Avanza at 100 000 kr or debt free.</p>
 		{/each}
