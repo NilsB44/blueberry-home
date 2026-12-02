@@ -63,7 +63,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Keys and passwords anywhere in the history
-        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.2 git --no-banner --redact /repo
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.2 git --no-banner --redact --verbose /repo
       - name: Emails, phone numbers and personal numbers in the files
         run: |
           email='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'

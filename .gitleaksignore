@@ -1,0 +1,5 @@
+# Findings the weekly privacy scan (.github/workflows/security.yml) should skip. Each line is a
+# fingerprint from its log. Only add made-up values here, never a real key.
+
+# A dummy Cloudflare token, so CI can check Caddy's config for the real-domain mode.
+501c68b6cf0c57ff111a93272987a89a6234e59d:.github/workflows/ci.yml:cloudflare-api-key:83
