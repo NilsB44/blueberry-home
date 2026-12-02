@@ -10,6 +10,7 @@ from app.auth.router import users_router
 from app.config import get_settings
 from app.db import init_db
 from app.modules import MODULES, ModuleInfo
+from app.modules.dating.router import router as dating_router
 from app.modules.earn import reminder as honeygain_reminder
 from app.modules.earn.router import router as earn_router
 from app.modules.economy import prices as holding_prices
@@ -64,6 +65,7 @@ app.add_middleware(LocalNetworkOnly)
 
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(dating_router)
 app.include_router(earn_router)
 app.include_router(economy_router)
 app.include_router(electricity_router)

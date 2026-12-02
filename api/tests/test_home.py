@@ -17,6 +17,7 @@ def test_only_games_start_in_a_folder(admin_client):
         "trading",
         "economy",
         "goals",
+        "dating",
         "files",
         "network",
         "security",

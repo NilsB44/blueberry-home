@@ -50,6 +50,14 @@ MODULES: list[ModuleInfo] = [
         owner_only=True,
     ),
     ModuleInfo(
+        id="dating",
+        name="Dating",
+        description="Swipes, matches and dates from Tinder and Hinge exports or typed in.",
+        icon="💘",
+        path="/dating",
+        owner_only=True,
+    ),
+    ModuleInfo(
         id="files",
         name="Files",
         description="Shared and private folders: send from the phone, grab it on the laptop.",
