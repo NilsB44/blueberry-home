@@ -29,6 +29,14 @@ EarnApp's installer asks you to accept its terms. At the end the script prints a
 URL: open it while logged in to your EarnApp account to link the Pi. Re-running the script is
 safe: it skips EarnApp once installed and only recreates the container if something changed.
 
+## Lucky pot reminder
+
+The hub pushes "Open today's lucky pot" to your phone at 19:00 every day, through the ntfy topic
+on the trading settings page, and tapping it opens the Honeygain dashboard. It doesn't open the
+pot itself: Honeygain's terms forbid bots, and a ban would cost the whole balance for about 50
+credits a day. Change the hour with `HUB_HONEYGAIN_REMINDER_HOUR`, or turn it off with
+`HUB_HONEYGAIN_REMINDER=false`, in the hub's `.env`.
+
 ## Guest network?
 
 Keeping strangers' traffic off your home network is a fair worry, but don't move the Pi to the
