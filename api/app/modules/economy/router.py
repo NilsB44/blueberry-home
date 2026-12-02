@@ -16,7 +16,7 @@ from sqlmodel import select
 
 from app.auth.deps import DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy import goodreads, prices
+from app.modules.economy import goodreads, okx, prices
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.trading import watcher as ig
 
@@ -245,3 +245,18 @@ def check_prices(user: OwnerUser, db: DbSession) -> PriceHistory:
     except (httpx.HTTPError, ValueError) as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach IG") from e
     return get_prices(user, db)
+
+
+class OkxBalance(BaseModel):
+    usd: float
+    sek: float
+    usd_sek: float
+
+
+@router.post("/okx")
+def okx_balance(user: OwnerUser) -> OkxBalance:
+    """Fetch the OKX total now. A POST, so a link or prefetch can't trigger it."""
+    try:
+        return OkxBalance(**okx.balance())
+    except okx.OkxError as e:
+        raise HTTPException(503 if not okx.configured() else 502, str(e)) from e

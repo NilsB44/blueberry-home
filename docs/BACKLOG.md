@@ -55,7 +55,7 @@ Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 
 ## 5. OKX balance (read-only key)
 
-Needs PR #85 merged first. Full steps in [economy.md](economy.md):
+Full steps in [economy.md](economy.md):
 
 1. OKX web: **Profile → API → Create API key**, permission **Read** only, bound to your home's
    public IP.

@@ -58,6 +58,24 @@
 			if (!found.length) eco.error = 'IG found nothing by that name.';
 		});
 
+	// The OKX account's balance, fetched on demand with the hub's read-only key.
+	let fetching = $state(false);
+	let okxNote = $state('');
+	async function fromOkx(a: Economy['accounts'][number]) {
+		fetching = true;
+		okxNote = '';
+		try {
+			const r = await api<{ usd: number; sek: number; usd_sek: number }>('/economy/okx', { method: 'POST' });
+			a.balance = Math.round(r.sek);
+			a.since = isoDate();
+			okxNote = `$${r.usd.toFixed(2)} at ${r.usd_sek.toFixed(2)} SEK per USD.`;
+		} catch (err) {
+			okxNote = (err as Error).message;
+		} finally {
+			fetching = false;
+		}
+	}
+
 	const today = () => new Date().toISOString().slice(0, 10);
 
 	// One colour per kind of account, for the breakdown on the overview. Readable in both themes.
@@ -148,6 +166,14 @@
 						/>
 						<button type="button" class="ghost" onclick={() => e!.accounts.splice(i, 1)} aria-label="Remove">✕</button>
 					</div>
+					{#if /okx/i.test(a.name)}
+						<p class="small muted">
+							<button type="button" class="ghost" disabled={fetching} onclick={() => fromOkx(a)}>
+								{fetching ? 'Fetching…' : 'Update from OKX'}
+							</button>
+							{okxNote}
+						</p>
+					{/if}
 					<label class="inline small muted">
 						{a.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th each month
 						<input
