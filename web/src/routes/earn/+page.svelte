@@ -15,6 +15,7 @@
 		log: string[];
 	};
 	type Status = { generated_at: string | null; stale: boolean; apps: Record<string, App>; error: string };
+	type Settings = { reminder: boolean; reminder_hour: number; ntfy_url: string };
 
 	const APPS = [
 		{ id: 'earnapp', name: 'EarnApp', dashboard: 'https://earnapp.com/dashboard' },
@@ -24,6 +25,36 @@
 
 	let status = $state<Status | null>(null);
 	let error = $state('');
+	let settings = $state<Settings | null>(null);
+	let notice = $state('');
+	let busy = $state(false);
+
+	async function run(fn: () => Promise<void>) {
+		busy = true;
+		error = '';
+		notice = '';
+		try {
+			await fn();
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	function save(e: SubmitEvent) {
+		e.preventDefault();
+		run(async () => {
+			settings = await api<Settings>('/earn/settings', { method: 'PUT', json: settings });
+			notice = 'Saved.';
+		});
+	}
+
+	const testReminder = () =>
+		run(async () => {
+			await api('/earn/test-reminder', { method: 'POST' });
+			notice = 'Sent: check your phone.';
+		});
 
 	async function load() {
 		try {
@@ -36,6 +67,9 @@
 	$effect(() => {
 		if (!session.user?.is_owner) return;
 		load();
+		api<Settings>('/earn/settings')
+			.then((r) => (settings = r))
+			.catch((e) => (error = e.message));
 		// The Pi reports every 5 minutes.
 		const timer = setInterval(load, 60_000);
 		return () => clearInterval(timer);
@@ -117,6 +151,32 @@
 				</div>
 			{/each}
 		{/if}
+		{#if settings}
+			<form class="card stack" onsubmit={save}>
+				<h2>Lucky pot reminder</h2>
+				<label class="inline">
+					<input type="checkbox" bind:checked={settings.reminder} /> Remind me to open Honeygain's lucky pot every day
+				</label>
+				<label>
+					From (hour, 0 to 23)
+					<input type="number" min="0" max="23" bind:value={settings.reminder_hour} required />
+				</label>
+				<label class="wide">
+					ntfy topic URL
+					<input type="url" bind:value={settings.ntfy_url} placeholder="https://ntfy.sh/a-long-random-name" maxlength="200" />
+				</label>
+				<p class="muted small">
+					Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows the
+					name can read it. Tapping the reminder opens the Honeygain dashboard. The hub doesn't open the pot itself:
+					Honeygain's terms forbid bots, and a ban would cost the whole balance.
+				</p>
+				{#if notice}<p class="muted small">{notice}</p>{/if}
+				<div class="row">
+					<button disabled={busy}>Save</button>
+					<button type="button" class="ghost" disabled={busy || !settings.ntfy_url} onclick={testReminder}>Send a test</button>
+				</div>
+			</form>
+		{/if}
 		<p class="muted small">
 			Earnings and how many requests each app handled are only on the apps' own dashboards: they
 			don't share them with the Pi, so the hub can't show them here.
@@ -153,6 +213,22 @@
 		align-items: center;
 		gap: 0.6rem;
 		width: 100%;
+	}
+	label {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.9rem;
+	}
+	label.wide {
+		width: 100%;
+	}
+	.inline {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.inline input {
+		width: auto;
 	}
 	.stats {
 		display: flex;

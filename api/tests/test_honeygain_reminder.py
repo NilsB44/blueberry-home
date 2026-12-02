@@ -62,3 +62,32 @@ def test_quiet_without_an_ntfy_topic(client):
     with httpx.Client(transport=httpx.MockTransport(lambda r: sent.append(r))) as c:
         reminder.tick(c, EVENING)
     assert sent == []
+
+
+def test_settings_from_the_earn_page_win(admin_client, pushes):
+    c, sent = pushes
+    # Until saved on the earn page, the trading page's topic is used.
+    assert admin_client.get("/api/earn/settings").json()["ntfy_url"] == NTFY
+    other = "https://ntfy.example/honey"
+    saved = {"reminder": True, "reminder_hour": 20, "ntfy_url": other}
+    assert admin_client.put("/api/earn/settings", json=saved).json() == saved
+    reminder.tick(c, EVENING)  # 19:00, before the new hour.
+    assert sent == []
+    reminder.tick(c, EVENING.replace(hour=19))
+    assert [str(r.url) for r in sent] == [other]
+
+
+def test_turned_off_on_the_earn_page(admin_client, pushes):
+    c, sent = pushes
+    admin_client.put("/api/earn/settings", json={"reminder": False, "ntfy_url": NTFY})
+    reminder.tick(c, EVENING)
+    assert sent == []
+
+
+def test_settings_need_a_valid_hour(admin_client):
+    assert admin_client.put("/api/earn/settings", json={"reminder_hour": 24}).status_code == 422
+
+
+def test_test_reminder_needs_a_topic(admin_client):
+    admin_client.put("/api/earn/settings", json={"ntfy_url": ""})
+    assert admin_client.post("/api/earn/test-reminder").status_code == 400
