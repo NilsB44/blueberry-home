@@ -14,3 +14,7 @@ Key moments in the project, oldest first. Add a line when something significant 
   read-only key; holdings valued with IG prices; electricity priced from SE3 spot prices;
   Hemnet, Booli and Prisjakt alerts will come in by email to a hub mailbox. Setup steps to do at
   the computer are tracked in [docs/BACKLOG.md](docs/BACKLOG.md).
+- 2026-12-02 Weekly privacy scan: GitHub checks the public repo's history for keys and personal
+  data, and the Pi checks that `.env`, the database and your files are private to you. Found
+  Nils's Gmail on past commit authors; decided to hide it for new commits rather than rewrite
+  history.

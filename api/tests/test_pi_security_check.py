@@ -67,3 +67,31 @@ def test_image_ages():
     out = "hub-api:latest\t2026-09-01 10:00:00 +0000 UTC\nbad line\n"
     now = datetime(2026, 10, 16, tzinfo=UTC)
     assert pi.image_ages(out, now) == [("hub-api:latest", 44)]
+
+
+def test_private_data_flags_what_other_accounts_can_read(tmp_path):
+    home = tmp_path / "home"
+    hub = home / "hub"
+    (hub / "data").mkdir(parents=True)
+    files = tmp_path / "ssd-files"
+    files.mkdir()
+    (hub / ".env").write_text(f"HUB_FILES_PATH={files}\n")
+    (hub / ".env.example").write_text("")
+    (home / "hub.db.bak").write_text("")
+    for path in (hub / ".env", hub / "data", files, home / "hub.db.bak"):
+        path.chmod(0o700)
+    assert pi.check_private_data(hub)["status"] == "ok"
+
+    (hub / ".env").chmod(0o644)
+    (home / "hub.db.bak").chmod(0o644)
+    files.chmod(0o755)
+    result = pi.check_private_data(hub)
+    assert result["status"] == "warn"
+    assert sorted(result["details"]) == sorted(
+        [str(hub / ".env"), str(files), str(home / "hub.db.bak")]
+    )
+
+
+def test_files_path_defaults_to_data_files(tmp_path):
+    assert pi.files_path("", tmp_path) == tmp_path / "data" / "files"
+    assert pi.files_path('HUB_FILES_PATH="/mnt/ssd/files"', tmp_path) == Path("/mnt/ssd/files")

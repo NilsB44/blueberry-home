@@ -18,7 +18,29 @@ cd ~/hub && git pull && sudo scripts/install-auto-update.sh
 This replaces the old 15-minute check with one update every night around 05:00, and makes the
 **Update now** button on the Network page work. Check it: `systemctl list-timers hub-update.timer`.
 
-## 2. SSH from the phone (Termius)
+## 2. Keep your email out of the public repo
+
+Your Gmail is the author on past commits, and the repo is public. Stop it on new ones:
+
+1. GitHub: **Settings → Emails**, tick **Keep my email addresses private** and **Block command
+   line pushes that expose my email**. Note the `...@users.noreply.github.com` address it shows.
+2. On every computer you commit from:
+   ```bash
+   git config --global user.email "<the noreply address>"
+   ```
+
+## 3. Make the hub's data private on the Pi
+
+The weekly check now warns if other accounts on the Pi can read your data. Do this once:
+
+```bash
+cd ~/hub && sudo chmod o-rwx .env data && sudo systemctl start hub-security-check
+```
+
+If you set `HUB_FILES_PATH` in `.env` (e.g. the SSD), also `sudo chmod o-rwx /mnt/ssd/files`. Then
+**Security → Run the check now**: "Private data" should be green.
+
+## 4. SSH from the phone (Termius)
 
 1. Termius: **Keychain → + → Generate key**, type **ED25519**, name it `phone`. Open the key and
    copy its public key (one line starting `ssh-ed25519`).
@@ -31,7 +53,7 @@ This replaces the old 15-minute check with one update every night around 05:00, 
 
 Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 
-## 3. OKX balance (read-only key)
+## 5. OKX balance (read-only key)
 
 Needs PR #85 merged first. Full steps in [economy.md](economy.md):
 
@@ -47,7 +69,7 @@ Needs PR #85 merged first. Full steps in [economy.md](economy.md):
 3. `chmod 600 .env && docker compose up -d`
 4. Name an account with **OKX** in it on the Economy page and press **Update from OKX**.
 
-## 4. IG prices for Holdings
+## 6. IG prices for Holdings
 
 1. IG: **My Account → Settings → API keys**, make a key for the **demo** account.
 2. On the Pi, add to `~/hub/.env`, then `docker compose up -d`:
@@ -61,7 +83,7 @@ Needs PR #85 merged first. Full steps in [economy.md](economy.md):
    EUR markets also pick USD/SEK or EUR/SEK), then **Check prices now**.
 4. A value about 100 times too big means IG quotes it in cents or öre: set its **Scale** to `0.01`.
 
-## 5. Mailbox for Hemnet, Booli and Prisjakt alerts
+## 7. Mailbox for Hemnet, Booli and Prisjakt alerts
 
 1. Make a new Gmail account just for the hub.
 2. Turn on 2-step verification, then make an app password at
@@ -72,7 +94,7 @@ Needs PR #85 merged first. Full steps in [economy.md](economy.md):
 4. When one alert of each has arrived: open it in Gmail, **⋮ → Download message**, and upload
    the three `.eml` files in the project chat, so the parser is built on real mails.
 
-## 6. Optional: decide on bank import (Enable Banking)
+## 8. Optional: decide on bank import (Enable Banking)
 
 Bank balances could be fetched through Enable Banking (PSD2), but only cash, and BankID consent
 has to be renewed every 90 to 180 days. Decide yes or no; no means banks stay typed in by hand.
