@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     network_scan_path: Path = Path("./data/network-scan.json")
     # Written every 5 minutes by scripts/pi-earn-status.py on the Pi (bandwidth-sharing/).
     earn_status_path: Path = Path("./data/earn-status.json")
+    # A daily ntfy push to open Honeygain's lucky pot, from this hour in `timezone` (sent later
+    # the same day if the Pi was off). Uses the ntfy topic on the trading settings page.
+    honeygain_reminder: bool = True
+    honeygain_reminder_hour: int = 19
     # A line per install, appended by scripts/update-hub.sh on the Pi.
     deploy_log_path: Path = Path("./data/deploys.log")
     # Trading: the watcher reads prices from IG's API (keys from My Account on IG). Everything

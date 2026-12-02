@@ -19,6 +19,7 @@ def _no_background_checks(monkeypatch):
     monkeypatch.setenv("HUB_SECURITY_SCHEDULE", "false")
     monkeypatch.setenv("HUB_NETWORK_MONITOR", "false")
     monkeypatch.setenv("HUB_TRADING_WATCHER", "false")
+    monkeypatch.setenv("HUB_HONEYGAIN_REMINDER", "false")
     get_settings.cache_clear()
     tracker.clear()
     network_monitor.state.reset()
