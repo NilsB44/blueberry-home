@@ -125,3 +125,31 @@ def test_no_holdings_means_no_request(admin_client, ig):
     with watcher.make_client() as client:
         prices.tick(client, datetime(2026, 12, 2, 21, 30, tzinfo=UTC))
     assert ig.requests == 0
+
+
+def test_a_big_move_pushes_once_within_its_days(admin_client, ig, monkeypatch):
+    pushes = []
+    monkeypatch.setattr(
+        watcher,
+        "send_alert",
+        lambda client, session, settings, alert: pushes.append(alert) or alert,
+    )
+    watched = {**HOLDINGS["holdings"][1], "alert_pct": 10, "alert_days": 7}
+    admin_client.put("/api/economy", json={"holdings": [HOLDINGS["holdings"][0], watched]})
+
+    def evening(day: int, btc: float) -> None:
+        ig.quotes[BTC] = (btc, btc)
+        with watcher.make_client() as client:
+            prices.tick(client, datetime(2026, 12, day, 21, 30, tzinfo=UTC))
+
+    evening(1, 80_000)
+    evening(5, 85_000)  # +6% on the 1st: quiet
+    assert pushes == []
+    evening(8, 90_000)  # +12.5% on the 1st
+    assert [a.title for a in pushes] == ["Bitcoin up 12.5%"]
+    assert "was 80 000" in pushes[0].message
+    evening(10, 100_000)  # Still within 7 days of the last push
+    assert len(pushes) == 1
+    # Compared with the last price 7 days back: the 8th's 90,000.
+    evening(16, 70_000)
+    assert [a.title for a in pushes] == ["Bitcoin up 12.5%", "Bitcoin down 22.2%"]

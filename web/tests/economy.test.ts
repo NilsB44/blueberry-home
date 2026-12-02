@@ -141,8 +141,8 @@ test('every goal has a label, old kinds too', () => {
 	assert.equal(label({ name: '', kind: 'investments', target: 1 }), 'Investments');
 });
 
-const VOLVO: Holding = { name: 'Volvo', epic: 'V', quantity: 100, cost: 25000, fx_epic: '', scale: 1, account: 'ISK' };
-const BTC: Holding = { name: 'Bitcoin', epic: 'B', quantity: 0.1, cost: 60000, fx_epic: 'USD', scale: 1, account: 'ISK' };
+const VOLVO: Holding = { name: 'Volvo', epic: 'V', quantity: 100, cost: 25000, fx_epic: '', scale: 1, account: 'ISK', alert_pct: 0, alert_days: 7 };
+const BTC: Holding = { name: 'Bitcoin', epic: 'B', quantity: 0.1, cost: 60000, fx_epic: 'USD', scale: 1, account: 'ISK', alert_pct: 10, alert_days: 7 };
 const PRICES: Prices = {
 	V: { '2026-12-01': 270, '2026-12-02': 280 },
 	B: { '2026-12-02': 90000 },

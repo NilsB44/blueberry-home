@@ -125,6 +125,10 @@ class Holding(BaseModel):
     scale: float = Field(default=1, gt=0, le=1e6)
     # The account whose balance becomes this holding's value, together with the others naming it.
     account: Annotated[str, Field(max_length=60)] = ""
+    # Push to the trading page's ntfy topic when the price moves this many % within alert_days
+    # (then quiet for alert_days). 0: no alert.
+    alert_pct: float = Field(default=0, ge=0, le=1000)
+    alert_days: int = Field(default=7, ge=1, le=365)
 
 
 class Economy(BaseModel):
