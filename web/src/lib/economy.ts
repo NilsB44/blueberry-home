@@ -3,7 +3,35 @@
 export type AccountKind = 'cash' | 'investment' | 'pension' | 'property' | 'loan' | 'other';
 // monthly: saved into it on the 25th, or for a loan paid off on the 25th. since: the day balance was entered (YYYY-MM-DD).
 // icon: an emoji, or a website (avanza.se) whose logo the Pi fetches and caches. Unset: the kind's emoji.
-export type Account = { name: string; kind: AccountKind; balance: number; monthly?: number; since?: string | null; icon?: string | null };
+// What something is, where and in what, for the analysis tab. Unset: see tagsOf.
+export type Tags = { type?: string; sector?: string; region?: string };
+export const TYPES = ['Stock', 'Fund', 'ETF', 'Index', 'Crypto', 'Bonds', 'Lending', 'Cash', 'Pension', 'Property', 'Other'];
+export const SECTORS = [
+	'Technology',
+	'Health care',
+	'Financials',
+	'Industrials',
+	'Consumer discretionary',
+	'Consumer staples',
+	'Communication services',
+	'Energy',
+	'Materials',
+	'Utilities',
+	'Real estate',
+	'Mixed'
+];
+export const REGIONS = ['Sweden', 'Nordics', 'Europe', 'North America', 'Asia', 'Emerging markets', 'Global'];
+// rest: for an account that holdings count toward, the part of its balance they don't cover (cash,
+// funds not on IG), so the balance follows their prices. Its tags describe that part.
+export type Account = Tags & {
+	name: string;
+	kind: AccountKind;
+	balance: number;
+	monthly?: number;
+	since?: string | null;
+	icon?: string | null;
+	rest?: number;
+};
 export type Subscription = { name: string; price: number; period: 'month' | 'year'; icon?: string | null };
 export type Rules = {
 	wait_days: number;
@@ -33,8 +61,10 @@ export type Snapshot = { month: string; balances: Record<string, number> };
 // A share, index or coin priced daily from IG. epic: IG's id for its market. cost: SEK paid for all of it.
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
 // (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
-export type Holding = {
+// value: SEK, typed by hand, for one IG can't price (most funds); then epic is ''.
+export type Holding = Tags & {
 	name: string;
+	value?: number;
 	epic: string;
 	quantity: number;
 	cost: number;
@@ -414,6 +444,7 @@ export function priceOn(prices: Prices, epic: string, day?: string) {
 
 /** A holding's value in SEK on a day (the latest without one), or null while a price is missing. */
 export function valueOf(h: Holding, prices: Prices, day?: string) {
+	if (!h.epic) return h.value && h.value > 0 ? h.value : null;
 	const price = priceOn(prices, h.epic, day);
 	const fx = h.fx_epic ? priceOn(prices, h.fx_epic, day) : 1;
 	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
@@ -424,7 +455,7 @@ export function missing(h: Holding): string[] {
 	const out: string[] = [];
 	if (!h.name?.trim()) out.push('A name, like Cencora.');
 	if (!(h.quantity > 0)) out.push('How many you own, more than 0.');
-	if (!h.epic) out.push("Its IG market: press Find market, so it can be priced.");
+	if (!h.epic && !(h.value! > 0)) out.push('Its IG market (press Find market), or its value typed by hand.');
 	if (h.cost != null && !(h.cost >= 0)) out.push('What you paid, 0 or more.');
 	if (!(h.scale > 0)) out.push('A scale above 0 (normally 1).');
 	if (h.alert_pct != null && !(h.alert_pct >= 0)) out.push('An alert % of 0 or more (0: no alert).');
@@ -450,17 +481,63 @@ export function valueHistory(holdings: Holding[], prices: Prices) {
 	return out;
 }
 
-/** Sets each account that holdings name to their value today. Returns whether anything changed. */
+/** What the holdings counting toward an account are worth today; null when there are none or one
+ * has no price yet. */
+export function heldValue(e: Economy, account: string, prices: Prices) {
+	const values = e.holdings.filter((h) => h.account && h.account === account).map((h) => valueOf(h, prices));
+	return !values.length || values.some((v) => v === null) ? null : values.reduce((s: number, v) => s + v!, 0);
+}
+
+/** Sets each account that holdings name to their value today plus its rest. Returns whether anything changed. */
 export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 	let changed = false;
 	for (const a of e.accounts) {
-		const held = e.holdings.filter((h) => h.account && h.account === a.name);
-		const values = held.map((h) => valueOf(h, prices));
-		if (!held.length || values.some((v) => v === null)) continue;
-		const sum = Math.round(values.reduce((s: number, v) => s + v!, 0));
+		const held = heldValue(e, a.name, prices);
+		if (held === null) continue;
+		const sum = Math.round(held + (a.rest ?? 0));
 		if (sum !== a.balance || a.since !== today) (a.balance = sum), (a.since = today), (changed = true);
 	}
 	return changed;
+}
+
+const KIND_TYPE: Record<AccountKind, string> = { cash: 'Cash', investment: 'Other', pension: 'Pension', property: 'Property', loan: 'Other', other: 'Other' };
+export type Piece = { name: string; account: string; value: number; type: string; sector: string; region: string };
+
+/** Everything owned, in SEK today, as holdings and each account's part they don't cover, with
+ * their tags. Loans are left out: this is what the money is in, not what is owed. */
+export function pieces(e: Economy, prices: Prices, today = isoDate()): Piece[] {
+	const out: Piece[] = [];
+	const tag = (t: Tags, type: string) => ({ type: t.type || type, sector: t.sector || 'Not set', region: t.region || 'Not set' });
+	for (const h of e.holdings) {
+		const value = valueOf(h, prices);
+		const name = e.accounts.some((a) => a.name === h.account && a.kind !== 'loan') ? h.account : 'No account';
+		if (value) out.push({ name: h.name, account: name, value, ...tag(h, h.epic ? 'Stock' : 'Fund') });
+	}
+	for (const a of e.accounts.filter((a) => a.kind !== 'loan')) {
+		const held = out.filter((p) => p.account === a.name).reduce((s, p) => s + p.value, 0);
+		const value = current(a, today) - held;
+		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, KIND_TYPE[a.kind]) });
+	}
+	return out;
+}
+
+export type Slice = { label: string; value: number; share: number; items: Piece[] };
+
+/** The pieces summed by one of their fields, largest first, with each one's share of them all.
+ * Past max slices the smallest are folded into Other, so the colours stay few enough to tell apart. */
+export function slices(list: Piece[], by: 'account' | 'type' | 'sector' | 'region' | 'name', max = 8): Slice[] {
+	const total = list.reduce((s, p) => s + p.value, 0) || 1;
+	const groups = new Map<string, Piece[]>();
+	for (const p of list) groups.set(p[by], [...(groups.get(p[by]) ?? []), p]);
+	const all = [...groups].map(([label, items]) => {
+		const value = items.reduce((s, p) => s + p.value, 0);
+		return { label, value, share: value / total, items: items.sort((a, b) => b.value - a.value) };
+	});
+	all.sort((a, b) => b.value - a.value);
+	if (all.length <= max) return all;
+	const rest = all.slice(max - 1).flatMap((x) => x.items);
+	const value = rest.reduce((s, p) => s + p.value, 0);
+	return [...all.slice(0, max - 1), { label: 'Other', value, share: value / total, items: rest }];
 }
 
 /** A line through points spread over 300 wide and 100 high, fitted to their own range so small

@@ -4,12 +4,16 @@
 	import {
 		chart,
 		current,
+		heldValue,
 		historyOf,
 		isoDate,
 		byAccount,
 		judge,
 		KINDS,
 		missing,
+		REGIONS,
+		SECTORS,
+		TYPES,
 		monthly,
 		netWorth,
 		sek,
@@ -21,15 +25,17 @@
 		type Economy,
 		type Holding,
 		type Subscription,
+		type Tags,
 		type WishItem,
 		ICONS,
 		KIND_ICON
 	} from '#lib/economy.ts';
 	import EntryIcon from '#lib/EntryIcon.svelte';
+	import Analysis from '#lib/Analysis.svelte';
 	import { useEconomy, type PriceHistory } from '#lib/economyStore.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 
-	const TABS = ['Overview', 'Holdings', 'Subscriptions', 'Purchases'] as const;
+	const TABS = ['Overview', 'Holdings', 'Analysis', 'Subscriptions', 'Purchases'] as const;
 	let tab = $state<(typeof TABS)[number]>('Overview');
 	const eco = useEconomy();
 	const e = $derived(eco.e);
@@ -52,12 +58,14 @@
 		tried = true;
 		if (missing(draft!).length) return;
 		const d = $state.snapshot(draft!) as Holding;
-		(d.name = d.name.trim()), (d.cost ||= 0), (d.alert_pct ||= 0);
+		(d.name = d.name.trim()), (d.cost ||= 0), (d.alert_pct ||= 0), (d.value = d.epic ? 0 : d.value || 0);
 		if (hold === null) e!.holdings.push(d);
 		else e!.holdings[hold] = d;
 		(draft = null), (finding = null);
 	}
 
+	// IG's market types that say what a holding is, for its type when the market is picked.
+	const IG_TYPE: Record<string, string> = { SHARES: 'Stock', INDICES: 'Index' };
 	// The market search for the draft's market or currency.
 	type Market = { epic: string; name: string; type: string };
 	let busy = $state(false);
@@ -126,6 +134,9 @@
 		if (accountMissing(acct!.d).length) return;
 		const d = $state.snapshot(acct!.d);
 		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate()), (d.icon = d.icon?.trim() || null);
+		// Typed with holdings counting toward it: the part they don't cover stays as its rest.
+		const held = heldValue(e!, d.name, eco.ph.prices);
+		d.rest = held === null ? 0 : Math.round(d.balance - held);
 		if (acct!.i === null) e!.accounts.push(d);
 		else e!.accounts[acct!.i] = d;
 		acct = null;
@@ -250,6 +261,9 @@
 				<span class="muted small">Added to the balance each month until you type a new balance.</span>
 			</label>
 		</div>
+		{#if d.kind !== 'loan'}
+			{@render tagFields(d, heldValue(e!, d.name, eco.ph.prices) !== null ? 'For the analysis tab, of the part its holdings don’t cover.' : 'For the analysis tab.')}
+		{/if}
 		{#if /okx/i.test(d.name)}
 			<p class="small muted">
 				<button type="button" class="ghost" disabled={fetching} onclick={() => fromOkx(d)}>
@@ -264,6 +278,21 @@
 			<button type="button" class="ghost" onclick={() => (acct = null)}>Cancel</button>
 		</div>
 	</div>
+{/snippet}
+
+{#snippet tagFields(t: Tags, hint: string)}
+	<div class="grid">
+		{#each [['Type', 'type', TYPES], ['Sector', 'sector', SECTORS], ['Region', 'region', REGIONS]] as const as [label, key, list]}
+			<label>
+				{label}
+				<select bind:value={t[key]}>
+					<option value="">not set</option>
+					{#each list as v}<option value={v}>{v}</option>{/each}
+				</select>
+			</label>
+		{/each}
+	</div>
+	<span class="muted small">{hint}</span>
 {/snippet}
 
 <section class="econ">
@@ -425,6 +454,15 @@
 							</button>
 						</div>
 						<span class="muted">Where its daily price comes from. Search for it by name.</span>
+						{#if d.epic}
+							<button type="button" class="ghost" onclick={() => ((d.epic = ''), (d.market_name = ''))}>Not on IG? Type its value instead</button>
+						{:else}
+							<label>
+								Or, if IG doesn't have it (most funds), its value today (SEK)
+								<input type="number" min="0" step="any" bind:value={d.value} />
+								<span class="muted small">Update it now and then, when you check the fund.</span>
+							</label>
+						{/if}
 						<div class="row">
 							<span>
 								Priced in: <strong>{d.fx_epic ? d.fx_name || d.fx_epic : 'SEK'}</strong>
@@ -452,12 +490,14 @@
 							<button type="button" class="ghost" onclick={() => {
 									d[finding!] = m.epic;
 									d[finding === 'epic' ? 'market_name' : 'fx_name'] = m.name;
+									if (finding === 'epic') d.type ||= IG_TYPE[m.type];
 									(finding = null), (found = []);
 								}}>
 								{m.name} <span class="muted small">{m.type} · {m.epic}</span>
 							</button>
 						{/each}
 					{/if}
+					{@render tagFields(d, 'For the analysis tab.')}
 					<details>
 						<summary class="muted small">More: scale and price alert</summary>
 						<div class="grid">
@@ -514,6 +554,8 @@
 					<button type="button" class="ghost" onclick={() => editHolding(null)}>Add a holding</button>
 				</div>
 			{/if}
+		{:else if tab === 'Analysis'}
+			<Analysis {e} prices={eco.ph.prices} />
 		{:else if tab === 'Subscriptions'}
 			<div class="card stack">
 				<p class="muted small">Subscriptions cost</p>

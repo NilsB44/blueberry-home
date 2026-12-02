@@ -29,6 +29,8 @@ Amount = Annotated[float, Field(ge=-1e12, le=1e12)]
 Positive = Annotated[float, Field(ge=0, le=1e12)]
 # An emoji, or a website (avanza.se) whose logo is shown instead. None: the default icon.
 Icon = Annotated[str, Field(min_length=1, max_length=100)] | None
+# A type, sector or region for the analysis tab, from the web app's lists. "": not set.
+Tag = Annotated[str, Field(max_length=40)]
 
 
 class Account(BaseModel):
@@ -42,6 +44,12 @@ class Account(BaseModel):
     # The day balance was last entered. None: before monthly savings existed.
     since: date | None = None
     icon: Icon = None
+    # With holdings counting toward it: the part of the balance they don't cover, so the balance
+    # follows their prices. Its tags describe that part.
+    rest: Amount = 0
+    type: Tag = ""
+    sector: Tag = ""
+    region: Tag = ""
 
 
 class Subscription(BaseModel):
@@ -117,11 +125,17 @@ Epic = Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9._-]*$")]
 
 
 class Holding(BaseModel):
-    """A share, index or coin valued every day from IG's price (see prices.py)."""
+    """A share, index or coin valued every day from IG's price (see prices.py), or a fund IG
+    doesn't have, valued by hand."""
 
     name: Name
-    # IG's id for the market, found with the trading page's market search.
+    # IG's id for the market, found with the trading page's market search. "": valued by hand.
     epic: Epic
+    # SEK, typed by hand, when there is no epic.
+    value: Positive = 0
+    type: Tag = ""
+    sector: Tag = ""
+    region: Tag = ""
     # The names IG shows for the market and the currency market, as picked in the search.
     market_name: Annotated[str, Field(max_length=100)] = ""
     fx_name: Annotated[str, Field(max_length=100)] = ""

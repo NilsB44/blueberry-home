@@ -43,3 +43,8 @@ Key moments in the project, oldest first. Add a line when something significant 
   logged, and profile versions (photo order, bio) compared by match rate. Photo analysis by AI
   left out for now: match rate per photo set is the evidence that counts.
 
+- 2026-12-02 Analysis tab on the economy page: everything owned, or one account, as a donut by
+  account, holding, type, sector or region. Sector and region are tagged by hand from fixed lists
+  (IG gives neither); no chart library, the donut is plain SVG. Accounts now keep a typed "rest"
+  beside their IG-priced holdings so the Overview balance follows share prices, and funds IG can't
+  price are holdings with a typed value.
