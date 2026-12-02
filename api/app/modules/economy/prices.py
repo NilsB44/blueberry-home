@@ -109,19 +109,29 @@ def check_moves(client: httpx.Client, session: Session, day: date) -> list[Tradi
     return sent
 
 
-def fetch_mids(client: httpx.Client, epics: list[str]) -> dict[str, float]:
-    """The middle of IG's bid and offer per market; the last one when a market is closed."""
+def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float], list[str]]:
+    """The middle of IG's bid and offer per market (the last one when a market is closed), and
+    in words why IG gave none for the others."""
     data = ig.ig_get(
         client, "/markets", {"epics": ",".join(epics), "filter": "SNAPSHOT_ONLY"}, version="2"
     )
-    mids = {}
+    mids, why = {}, {}
     for m in data.get("marketDetails", []):
         epic = (m.get("instrument") or {}).get("epic")
         snap = m.get("snapshot") or {}
         bid, offer = snap.get("bid"), snap.get("offer")
-        if epic in epics and bid is not None and offer is not None:
+        if epic not in epics:
+            continue
+        if bid is not None and offer is not None:
             mids[epic] = (bid + offer) / 2
-    return mids
+        else:
+            status = snap.get("marketStatus") or "unknown"
+            why[epic] = f"IG has no price for {epic} (market {status})"
+            log.warning("No price from IG for %s: %s", epic, m)
+    missing = [why.get(e, f"IG didn't answer for {e}") for e in epics if e not in mids]
+    if missing and len(why) < len(missing):
+        log.warning("IG answered %s for %s", data, epics)
+    return mids, missing
 
 
 def check(client: httpx.Client, session: Session, day: date) -> int:
@@ -129,14 +139,17 @@ def check(client: httpx.Client, session: Session, day: date) -> int:
     Returns how many were stored."""
     epics = epics_in_use(session)
     if not epics:
+        state.error = ""
         return 0
     # One IG session for the hub: never log in from two threads at once.
     with ig._tick_lock:
-        mids = fetch_mids(client, epics)
+        mids, missing = fetch_mids(client, epics)
     for epic, price in mids.items():
         session.merge(MarketPrice(day=day, epic=epic, price=price))
     session.commit()
     check_moves(client, session, day)
+    # The markets that did answer are kept; the error names the ones that didn't.
+    state.error = "; ".join(missing)
     return len(mids)
 
 
@@ -146,15 +159,14 @@ def _today() -> date:
 
 def check_now(client: httpx.Client, session: Session) -> int:
     try:
-        stored = check(client, session, _today())
+        log.info("Checking holdings' prices now")
+        return check(client, session, _today())
     except ig.IgError as e:
         state.error = str(e)
         raise
     except (httpx.HTTPError, ValueError) as e:
         state.error = f"Couldn't reach IG ({type(e).__name__})."
         raise
-    state.error = ""
-    return stored
 
 
 def tick(client: httpx.Client, now: datetime) -> None:
@@ -174,7 +186,6 @@ def tick(client: httpx.Client, now: datetime) -> None:
         if ig.ig_configured():
             try:
                 check(client, session, local.date())
-                state.error = ""
             except (ig.IgError, httpx.HTTPError, ValueError) as e:
                 log.warning("Price check for holdings failed: %s", e)
                 state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."

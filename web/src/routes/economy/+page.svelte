@@ -344,12 +344,21 @@
 		{:else if tab === 'Holdings'}
 			{@const values = e.holdings.map((h) => valueOf(h, eco.ph.prices))}
 			{@const value = values.reduce((s: number, v) => s + (v ?? 0), 0)}
-			{@const cost = e.holdings.reduce((s, h) => s + h.cost, 0)}
+			{@const unpriced = values.filter((v) => v === null).length}
+			<!-- Only what has a price counts, so a missing price never reads as a loss. -->
+			{@const cost = e.holdings.reduce((s, h, i) => s + (values[i] === null ? 0 : h.cost), 0)}
 			{@const hist = valueHistory(e.holdings, eco.ph.prices)}
 			{@const hc = chart(hist.map((x) => x.value), cost, Math.max(1, hist.length - 1))}
 			<div class="card stack">
 				<p class="muted small">Holdings</p>
-				<p class="big">{sek(value)}</p>
+				{#if unpriced && unpriced === e.holdings.length}
+					<p class="big muted">No prices yet</p>
+				{:else}
+					<p class="big">{sek(value)}</p>
+				{/if}
+				{#if unpriced && unpriced < e.holdings.length}
+					<p class="muted small">{unpriced} without a price yet {unpriced === 1 ? 'is' : 'are'} left out.</p>
+				{/if}
 				{#if cost > 0}
 					<p class={value >= cost ? 'ok' : 'no'}>
 						{value >= cost ? '+' : '−'}{sek(Math.abs(value - cost))}
