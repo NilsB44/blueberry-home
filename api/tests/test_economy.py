@@ -31,7 +31,10 @@ def test_round_trips(admin_client):
 def test_monthly_savings_round_trip(admin_client):
     fund = {"name": "Index", "kind": "investment", "balance": 100000, "monthly": 2000}
     admin_client.put("/api/economy", json={"accounts": [fund | {"since": "2026-11-17"}]})
-    assert admin_client.get("/api/economy").json()["accounts"][0] == fund | {"since": "2026-11-17"}
+    assert admin_client.get("/api/economy").json()["accounts"][0] == fund | {
+        "since": "2026-11-17",
+        "icon": None,
+    }
     # Accounts saved before monthly savings existed still load.
     admin_client.put("/api/economy", json=ECONOMY)
     saved = admin_client.get("/api/economy").json()["accounts"][0]

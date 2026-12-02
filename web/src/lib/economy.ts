@@ -2,8 +2,9 @@
 
 export type AccountKind = 'cash' | 'investment' | 'pension' | 'property' | 'loan' | 'other';
 // monthly: saved into it on the 25th, or for a loan paid off on the 25th. since: the day balance was entered (YYYY-MM-DD).
-export type Account = { name: string; kind: AccountKind; balance: number; monthly?: number; since?: string | null };
-export type Subscription = { name: string; price: number; period: 'month' | 'year' };
+// icon: an emoji, or a website (avanza.se) whose logo the Pi fetches and caches. Unset: the kind's emoji.
+export type Account = { name: string; kind: AccountKind; balance: number; monthly?: number; since?: string | null; icon?: string | null };
+export type Subscription = { name: string; price: number; period: 'month' | 'year'; icon?: string | null };
 export type Rules = {
 	wait_days: number;
 	big_price: number;
@@ -111,6 +112,32 @@ export function pace(g: LifeGoal, today = isoDate()) {
 	const days = (new Date(g.deadline + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86_400_000;
 	return { perWeek: left / Math.max(1, days / 7), late: days < 0 };
 }
+
+// The website in an icon typed as avanza.se, https://www.avanza.se/ or Avanza.se; null for an emoji.
+export function logoDomain(icon: string | null | undefined): string | null {
+	const d = (icon ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+	return /^([a-z0-9-]+\.)+[a-z]{2,24}$/.test(d) ? d : null;
+}
+
+// Offered when picking an icon: logos by website, then emoji. Anything else can be typed.
+export const ICONS: { value: string; label: string }[] = [
+	...Object.entries({
+		Avanza: 'avanza.se',
+		Nordnet: 'nordnet.se',
+		Trine: 'trine.com',
+		OKX: 'okx.com',
+		Montrose: 'montrose.io',
+		'Danske Bank': 'danskebank.se',
+		CSN: 'csn.se',
+		Enerfip: 'enerfip.eu',
+		YouTube: 'youtube.com',
+		Claude: 'claude.ai',
+		'World of Warcraft': 'worldofwarcraft.blizzard.com'
+	}).map(([label, value]) => ({ value, label })),
+	...['🏦', '📈', '🏠', '🎓', '💳', '💵', '🪙', '🏖️', '📱', '🛡️', '🎮', '📺', '🤖', '⭐'].map((value) => ({ value, label: value }))
+];
+
+export const KIND_ICON: Record<AccountKind, string> = { cash: '💵', investment: '📈', pension: '🏖️', property: '🏠', loan: '💳', other: '⭐' };
 
 export const KINDS: { id: AccountKind; label: string }[] = [
 	{ id: 'cash', label: 'Cash & savings' },

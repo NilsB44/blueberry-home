@@ -19,8 +19,11 @@
 		type Economy,
 		type Holding,
 		type Subscription,
-		type WishItem
+		type WishItem,
+		ICONS,
+		KIND_ICON
 	} from '#lib/economy.ts';
+	import EntryIcon from '#lib/EntryIcon.svelte';
 	import { useEconomy, type PriceHistory } from '#lib/economyStore.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -120,7 +123,7 @@
 		acct!.tried = true;
 		if (accountMissing(acct!.d).length) return;
 		const d = $state.snapshot(acct!.d);
-		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate());
+		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate()), (d.icon = d.icon?.trim() || null);
 		if (acct!.i === null) e!.accounts.push(d);
 		else e!.accounts[acct!.i] = d;
 		acct = null;
@@ -170,11 +173,22 @@
 	</div>
 {/snippet}
 
+{#snippet iconField(d: { icon?: string | null }, fallback: string)}
+	<label>
+		Icon
+		<span class="row icon-row">
+			<EntryIcon icon={d.icon} {fallback} />
+			<input bind:value={d.icon} maxlength="100" list="icons" placeholder="Emoji or website, like avanza.se" />
+		</span>
+	</label>
+{/snippet}
+
 {#snippet subForm()}
 	{@const d = sub!.d}
 	<div class="stack edit">
 		<div class="grid">
 			<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Spotify" /></label>
+			{@render iconField(d, '🔁')}
 			<label>Price (SEK) <input type="number" min="0" step="any" bind:value={d.price} /></label>
 			<label>
 				Paid
@@ -223,6 +237,7 @@
 					{#each KINDS as k}<option value={k.id}>{k.label}</option>{/each}
 				</select>
 			</label>
+			{@render iconField(d, KIND_ICON[d.kind])}
 			<label>
 				{d.kind === 'loan' ? 'Owed today (SEK)' : 'Balance today (SEK)'}
 				<input type="number" step="any" bind:value={d.balance} />
@@ -250,6 +265,13 @@
 {/snippet}
 
 <section class="econ">
+	<!-- The icon picker's choices: the built-in ones, then any other icon already used here. -->
+	<datalist id="icons">
+		{#each ICONS as o}<option value={o.value}>{o.label}</option>{/each}
+		{#if e}
+			{#each [...new Set([...e.accounts, ...e.subscriptions].map((x) => x.icon?.trim()))].filter((v) => v && !ICONS.some((o) => o.value === v)) as v}<option value={v}></option>{/each}
+		{/if}
+	</datalist>
 	<div class="row">
 		<h1>Economy</h1>
 		<span class="muted small saved">{eco.saved}</span>
@@ -302,6 +324,7 @@
 				{#each e.accounts as a, i (i)}
 					{#if acct?.i === i}{@render accountForm()}{:else}
 						<div class="item">
+							<EntryIcon icon={a.icon} fallback={KIND_ICON[a.kind]} />
 							<span class="grow">
 								{a.name} <span class="muted small">· {KINDS.find((k) => k.id === a.kind)?.label}</span>
 								{#if a.monthly}<br /><span class="muted small">
@@ -473,6 +496,7 @@
 				{#each e.subscriptions as s, i (i)}
 					{#if sub?.i === i}{@render subForm()}{:else}
 						<div class="item">
+							<EntryIcon icon={s.icon} fallback="🔁" />
 							<span class="grow">{s.name || 'Unnamed'}</span>
 							<span class="num">
 								{sek(s.price)} <span class="muted small">a {s.period}</span>

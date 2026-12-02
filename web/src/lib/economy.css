@@ -67,6 +67,11 @@
 	gap: 0.4rem;
 	align-items: center;
 }
+/* The icon field's input fills the row beside its preview. */
+.econ .icon-row > input {
+	flex: 1;
+	min-width: 0;
+}
 /* The name gets its own row so the fields stay usable on a phone. */
 .econ .line > :first-child {
 	grid-column: 1 / -1;

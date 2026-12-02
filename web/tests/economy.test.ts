@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byAccount, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -283,4 +283,12 @@ test('holdings are grouped by account, those without one last', () => {
 		['ISK', [{ h: VOLVO, i: 1 }, { h: BTC, i: 3 }]],
 		['', [{ h: loose, i: 0 }]]
 	]);
+});
+
+test('an icon typed as a website shows its logo; an emoji stays an emoji', () => {
+	assert.equal(logoDomain('avanza.se'), 'avanza.se');
+	assert.equal(logoDomain(' https://www.Nordnet.se/se '), 'www.nordnet.se');
+	assert.equal(logoDomain('📈'), null);
+	assert.equal(logoDomain('localhost'), null);
+	assert.equal(logoDomain(null), null);
 });

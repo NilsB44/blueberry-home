@@ -3,6 +3,7 @@
 	import { bytes } from '#lib/network.ts';
 	import { when } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import EntryIcon from '#lib/EntryIcon.svelte';
 
 	type App = {
 		installed: boolean;
@@ -18,8 +19,8 @@
 	type Settings = { reminder: boolean; reminder_hour: number; ntfy_url: string };
 
 	const APPS = [
-		{ id: 'earnapp', name: 'EarnApp', dashboard: 'https://earnapp.com/dashboard' },
-		{ id: 'honeygain', name: 'Honeygain', dashboard: 'https://dashboard.honeygain.com' }
+		{ id: 'earnapp', name: 'EarnApp', site: 'earnapp.com', dashboard: 'https://earnapp.com/dashboard' },
+		{ id: 'honeygain', name: 'Honeygain', site: 'honeygain.com', dashboard: 'https://dashboard.honeygain.com' }
 	];
 	const README = 'https://github.com/NilsB44/blueberry-home/blob/main/bandwidth-sharing/README.md';
 
@@ -116,7 +117,7 @@
 				{@const [cls, label] = pill(app)}
 				<div class="card stack">
 					<div class="row">
-						<h2>{a.name}</h2>
+						<h2 class="named"><EntryIcon icon={a.site} fallback="💰" />{a.name}</h2>
 						<span class="pill {cls}">{label}</span>
 					</div>
 					{#if app?.problem}
@@ -185,6 +186,11 @@
 </section>
 
 <style>
+	.named {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
 	section {
 		padding: 1rem 16px 2rem;
 		max-width: 720px;

@@ -31,3 +31,7 @@ Key moments in the project, oldest first. Add a line when something significant 
 - 2026-12-02 OKX balance import live with a read-only key. That evening's update failed because
   making data/ private (chmod o-rwx on the root-owned folder) locked the updater out; fixed in
   PR #98.
+- 2026-12-02 Icons for accounts, loans and subscriptions: an emoji or a website per entry. A
+  website's logo is fetched once through DuckDuckGo's icon service and cached in data/logos, so
+  no brand logos are committed to the public repo. Decided against a separate icon library in
+  Files: icons already used are offered again in the picker.

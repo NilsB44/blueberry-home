@@ -10,13 +10,13 @@ from datetime import date
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlmodel import select
 
-from app.auth.deps import DbSession, OwnerUser
+from app.auth.deps import CurrentUser, DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy import goodreads, okx, prices
+from app.modules.economy import goodreads, logos, okx, prices
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.trading import watcher as ig
 
@@ -27,6 +27,8 @@ Name = Annotated[str, Field(min_length=1, max_length=60)]
 # SEK. Generous, but keeps a typo from becoming a number JSON can't round-trip.
 Amount = Annotated[float, Field(ge=-1e12, le=1e12)]
 Positive = Annotated[float, Field(ge=0, le=1e12)]
+# An emoji, or a website (avanza.se) whose logo is shown instead. None: the default icon.
+Icon = Annotated[str, Field(min_length=1, max_length=100)] | None
 
 
 class Account(BaseModel):
@@ -39,12 +41,14 @@ class Account(BaseModel):
     monthly: Positive = 0
     # The day balance was last entered. None: before monthly savings existed.
     since: date | None = None
+    icon: Icon = None
 
 
 class Subscription(BaseModel):
     name: Name
     price: Positive
     period: Literal["month", "year"]
+    icon: Icon = None
 
 
 class Rules(BaseModel):
@@ -260,3 +264,15 @@ def okx_balance(user: OwnerUser) -> OkxBalance:
         return OkxBalance(**okx.balance())
     except okx.OkxError as e:
         raise HTTPException(503 if not okx.configured() else 502, str(e)) from e
+
+
+@router.get("/logo/{domain}")
+def get_logo(domain: str, _: CurrentUser) -> Response:
+    """A website's logo, fetched once and cached on the Pi. 404 when it has none."""
+    found = logos.logo(domain)
+    if not found:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No logo")
+    data, media_type = found
+    return Response(
+        data, media_type=media_type, headers={"Cache-Control": "private, max-age=604800"}
+    )
