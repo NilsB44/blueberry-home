@@ -26,3 +26,5 @@ Key moments in the project, oldest first. Add a line when something significant 
   history.
 - 2026-12-02 Chess: decided against building it in the hub. The Games folder links to Nils's
   chess.com profile instead, so guests can add and challenge them there.
+- 2026-12-02 On the Pi: nightly auto-update and Update now installed, hub data made private.
+  Email kept private on GitHub.
