@@ -501,22 +501,37 @@ export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 }
 
 const KIND_TYPE: Record<AccountKind, string> = { cash: 'Cash', investment: 'Other', pension: 'Pension', property: 'Property', loan: 'Other', other: 'Other' };
+// The region a share most likely trades in, from the currency it is priced in.
+const FX_REGION: [RegExp, string][] = [
+	[/USD|CAD/, 'North America'],
+	[/NOK|DKK/, 'Nordics'],
+	[/EUR|GBP|CHF/, 'Europe'],
+	[/JPY|HKD|CNH|CNY|SGD/, 'Asia']
+];
+
+/** The tags a holding shows when none are picked: a share on IG is a stock, one valued by hand a
+ * fund; one priced in SEK is Swedish, in USD North American, and so on. */
+export function autoTags(h: Holding): Required<Tags> {
+	const fx = `${h.fx_epic} ${h.fx_name ?? ''}`.toUpperCase();
+	const region = !h.epic ? 'Not set' : !h.fx_epic ? 'Sweden' : (FX_REGION.find(([re]) => re.test(fx))?.[1] ?? 'Not set');
+	return { type: h.epic ? 'Stock' : 'Fund', sector: 'Not set', region };
+}
 export type Piece = { name: string; account: string; value: number; type: string; sector: string; region: string };
 
 /** Everything owned, in SEK today, as holdings and each account's part they don't cover, with
  * their tags. Loans are left out: this is what the money is in, not what is owed. */
 export function pieces(e: Economy, prices: Prices, today = isoDate()): Piece[] {
 	const out: Piece[] = [];
-	const tag = (t: Tags, type: string) => ({ type: t.type || type, sector: t.sector || 'Not set', region: t.region || 'Not set' });
+	const tag = (t: Tags, auto: Tags) => ({ type: t.type || auto.type!, sector: t.sector || auto.sector || 'Not set', region: t.region || auto.region || 'Not set' });
 	for (const h of e.holdings) {
 		const value = valueOf(h, prices);
 		const name = e.accounts.some((a) => a.name === h.account && a.kind !== 'loan') ? h.account : 'No account';
-		if (value) out.push({ name: h.name, account: name, value, ...tag(h, h.epic ? 'Stock' : 'Fund') });
+		if (value) out.push({ name: h.name, account: name, value, ...tag(h, autoTags(h)) });
 	}
 	for (const a of e.accounts.filter((a) => a.kind !== 'loan')) {
 		const held = out.filter((p) => p.account === a.name).reduce((s, p) => s + p.value, 0);
 		const value = current(a, today) - held;
-		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, KIND_TYPE[a.kind]) });
+		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, { type: KIND_TYPE[a.kind] }) });
 	}
 	return out;
 }
@@ -538,6 +553,24 @@ export function slices(list: Piece[], by: 'account' | 'type' | 'sector' | 'regio
 	const rest = all.slice(max - 1).flatMap((x) => x.items);
 	const value = rest.reduce((s, p) => s + p.value, 0);
 	return [...all.slice(0, max - 1), { label: 'Other', value, share: value / total, items: rest }];
+}
+
+const monthsBetween = (a: string, b: string) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+
+/** How much the named accounts grew from each noted month to the next, their monthly savings
+ * taken off, so it is what they earned rather than what was put in. Only accounts noted in both
+ * months count, so a new account isn't a gain. pct is of the month before. */
+export function monthlyChange(e: Economy, names: string[]) {
+	const out: { month: string; change: number; pct: number }[] = [];
+	for (let i = 1; i < e.history.length; i++) {
+		const [a, b] = [e.history[i - 1], e.history[i]];
+		const both = names.filter((n) => n in a.balances && n in b.balances);
+		const saved = e.accounts.filter((x) => both.includes(x.name)).reduce((s, x) => s + (x.monthly ?? 0), 0);
+		const prev = both.reduce((s, n) => s + a.balances[n], 0);
+		const change = both.reduce((s, n) => s + b.balances[n], 0) - prev - saved * monthsBetween(a.month, b.month);
+		if (prev > 0) out.push({ month: b.month, change, pct: change / prev });
+	}
+	return out;
 }
 
 /** A line through points spread over 300 wide and 100 high, fitted to their own range so small
