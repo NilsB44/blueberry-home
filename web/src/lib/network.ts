@@ -113,3 +113,27 @@ export function percent(x: number | null): string {
 	if (x === null) return '–';
 	return x === 1 ? '100%' : `${(x * 100).toFixed(x > 0.99 ? 2 : 1)}%`;
 }
+
+// An update usually takes about this long on the Pi.
+export const UPDATE_MINUTES = 10;
+
+export type UpdateStatus =
+	| { state: 'running'; progress: number }
+	| { state: 'done'; latest: Install | undefined; fresh: boolean }
+	| { state: 'stuck' }
+	| null;
+
+/** Where the owner's last "Update now" is: running until an update finishes after it, said to be
+ * done for an hour after, and probably failed after half an hour without finishing. */
+export function updateStatus(d: Deploys, now: number): UpdateStatus {
+	if (!d.requested_at) return null;
+	const at = new Date(d.requested_at).getTime();
+	const minutes = (now - at) / 60_000;
+	if (d.checked_at && new Date(d.checked_at).getTime() >= at) {
+		const latest = d.recent[0];
+		const fresh = !!latest && new Date(latest.at).getTime() >= at;
+		return minutes < 60 ? { state: 'done', latest, fresh } : null;
+	}
+	if (minutes > 30) return { state: 'stuck' };
+	return { state: 'running', progress: Math.min(minutes / UPDATE_MINUTES, 0.95) };
+}

@@ -6,6 +6,8 @@
 		duration,
 		percent,
 		type Deploys,
+		updateStatus,
+		UPDATE_MINUTES,
 		type Device,
 		type History,
 		type Overview,
@@ -27,15 +29,9 @@
 
 	const admin = $derived(session.user?.is_admin ?? false);
 	const owner = $derived(session.user?.is_owner ?? false);
-	// Still updating until an update finishes after the owner's "Update now"; after half an hour
-	// it most likely failed, and the button comes back.
-	const updating = $derived.by(() => {
-		const d = overview?.deploys;
-		if (!d?.requested_at) return false;
-		const at = new Date(d.requested_at);
-		if (Date.now() - at.getTime() > 30 * 60_000) return false;
-		return !d.checked_at || new Date(d.checked_at) < at;
-	});
+	let now = $state(Date.now());
+	const update = $derived(overview ? updateStatus(overview.deploys, now) : null);
+	const updating = $derived(update?.state === 'running');
 
 	async function load() {
 		try {
@@ -44,15 +40,19 @@
 				api<History>(`/network/history?days=7`)
 			]);
 			if (admin) devices = await api<Device[]>('/network/devices');
+			error = '';
 		} catch (e) {
-			error = (e as Error).message;
+			// The hub restarts during an update, so a missed refresh then is expected.
+			if (!updating) error = (e as Error).message;
 		}
+		now = Date.now();
 	}
 
 	$effect(() => {
 		if (!session.user) return;
 		load();
-		const timer = setInterval(load, 60_000);
+		// Every 10 seconds while updating, so the bar moves and the result shows soon.
+		const timer = setInterval(load, updating ? 10_000 : 60_000);
 		return () => clearInterval(timer);
 	});
 
@@ -237,13 +237,26 @@
 				</details>
 			{/if}
 			{#if owner}
-				{#if updating}
+				{#if update?.state === 'running'}
+					<progress max="1" value={update.progress}></progress>
 					<p class="muted small">
-						Updating since {when(overview.deploys.requested_at!)}: pulling the latest version and rebuilding takes a few
-						minutes, and the hub restarts. It shows up under Updates when done. If it doesn't, see
-						<code>journalctl -u hub-update</code> on the Pi.
+						Updating since {when(overview.deploys.requested_at!)}: pulling the latest version and rebuilding takes about
+						{UPDATE_MINUTES} minutes, and the hub restarts on the way.
 					</p>
 				{:else}
+					{#if update?.state === 'done'}
+						<p class="done">
+							{#if update.fresh && update.latest}
+								✓ Updated to <code>{update.latest.commit}</code> {update.latest.subject}
+							{:else}
+								✓ Already up to date{#if update.latest}: <code>{update.latest.commit}</code>{/if}
+							{/if}
+						</p>
+					{:else if update?.state === 'stuck'}
+						<p class="small">
+							The update hasn't finished after 30 minutes. See <code>journalctl -u hub-update</code> on the Pi.
+						</p>
+					{/if}
 					<button onclick={updateNow}>Update now</button>
 				{/if}
 			{/if}
@@ -496,6 +509,13 @@
 	}
 	.slot.fail {
 		background: var(--danger);
+	}
+	progress {
+		width: 100%;
+		height: 0.9rem;
+	}
+	.done {
+		color: var(--good);
 	}
 	.meter-row {
 		display: grid;
