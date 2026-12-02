@@ -11,7 +11,7 @@ LAYOUT = {
 def test_only_games_start_in_a_folder(admin_client):
     modules = admin_client.get("/api/modules").json()
     folder = {m["id"]: m["folder"] for m in modules}
-    assert folder["tetris"] == folder["poker"] == "games"
+    assert folder["tetris"] == folder["poker"] == folder["chess"] == "games"
     on_home = {i for i, f in folder.items() if f is None}
     assert on_home == {
         "trading",

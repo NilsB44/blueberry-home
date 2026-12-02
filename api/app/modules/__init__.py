@@ -110,4 +110,13 @@ MODULES: list[ModuleInfo] = [
         path="/tetris",
         folder="games",
     ),
+    # Nils plays on chess.com, so the tile links to that profile rather than a game.
+    ModuleInfo(
+        id="chess",
+        name="Chess",
+        description="Add Nils on chess.com and send a challenge.",
+        icon="♟️",
+        path="https://www.chess.com/member/5ch4ckb01_1337",
+        folder="games",
+    ),
 ]

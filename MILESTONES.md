@@ -22,3 +22,5 @@ Key moments in the project, oldest first. Add a line when something significant 
   data, and the Pi checks that `.env`, the database and your files are private to you. Found
   Nils's Gmail on past commit authors; decided to hide it for new commits rather than rewrite
   history.
+- 2026-12-02 Chess: decided against building it in the hub. The Games folder links to Nils's
+  chess.com profile instead, so guests can add and challenge them there.
