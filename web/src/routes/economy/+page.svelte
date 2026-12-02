@@ -9,6 +9,7 @@
 		monthly,
 		monthName,
 		netWorth,
+		progress,
 		project,
 		projected,
 		rebase,
@@ -67,7 +68,8 @@
 		const months = reached === null ? 360 : Math.min(600, Math.max(12, Math.ceil(reached * 1.25)));
 		const shown = points.slice(0, months + 1);
 		const top = Math.max(goal.target, ...shown) * 1.05 || 1;
-		const y = (v: number) => 100 - (Math.max(0, v) / top) * 100;
+		const bottom = Math.min(0, ...shown);
+		const y = (v: number) => 100 - ((v - bottom) / (top - bottom)) * 100;
 		const line = shown.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' ');
 		return { now: points[0], reached, months, line, target: y(goal.target), dot: reached && (reached / months) * 300 };
 	}
@@ -111,7 +113,7 @@
 				<h2>Accounts and loans</h2>
 				<p class="muted small">
 					Today's balance for each. Enter a loan, like the mortgage, as what you owe. A monthly saving is added
-					to the balance every 25th until you type a new one.
+					to the balance every 25th, and a monthly payoff taken off a loan, until you type a new one.
 				</p>
 				{#each e.accounts as a, i (i)}
 					<div class="line">
@@ -131,29 +133,28 @@
 						/>
 						<button type="button" class="ghost" onclick={() => e!.accounts.splice(i, 1)} aria-label="Remove">✕</button>
 					</div>
-					{#if a.kind !== 'loan'}
-						<label class="inline small muted">
-							Saved on the 25th each month
-							<input
-								class="short"
-								type="number"
-								min="0"
-								step="any"
-								value={a.monthly ?? 0}
-								oninput={(ev) => {
-									const n = typed(ev);
-									if (n !== null && n >= 0) rebase(a), (a.monthly = n);
-								}}
-								aria-label="Monthly savings"
-							/>
-						</label>
-						{#if projected(a)}
-							<p class="muted small">
-								Includes {sek(projected(a))} of monthly savings added since you entered {sek(a.balance)} on {a.since}.
-								Type the real balance to correct it.
-							</p>
+					<label class="inline small muted">
+						{a.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th each month
+						<input
+							class="short"
+							type="number"
+							min="0"
+							step="any"
+							value={a.monthly ?? 0}
+							oninput={(ev) => {
+								const n = typed(ev);
+								if (n !== null && n >= 0) rebase(a), (a.monthly = n);
+							}}
+							aria-label="Monthly savings"
+						/>
+					</label>
+					{#if projected(a)}
+						<p class="muted small">
+							Includes {sek(Math.abs(projected(a)))} {a.kind === 'loan' ? 'paid off' : 'of monthly savings added'} since you entered
+							{sek(a.balance)} on {a.since}.
+							Type the real balance to correct it.
+						</p>
 						{/if}
-					{/if}
 				{/each}
 				<button type="button" class="ghost" onclick={() => e!.accounts.push({ name: 'Account', kind: 'cash', balance: 0 })}>
 					Add an account or loan
@@ -176,17 +177,25 @@
 				<div class="card stack">
 					<div class="line">
 						<input bind:value={g.name} maxlength="60" placeholder="Name, like Avanza 100k" aria-label="Name" />
-						<select bind:value={g.kind} aria-label="Goal for">
+						<select
+							bind:value={g.kind}
+							onchange={() => {
+								if (g.kind === 'debt') (g.target = 0), (g.start = totalOf(e!.accounts, 'loan'));
+							}}
+							aria-label="Goal for"
+						>
 							{#each GOAL_KINDS as k}<option value={k.id}>{k.label}</option>{/each}
 						</select>
 						<input type="number" min="0" step="any" bind:value={g.target} aria-label="Target" />
 						<button type="button" class="ghost" onclick={() => e!.goals.splice(i, 1)} aria-label="Remove">✕</button>
 					</div>
 					<div class="row small">
-						<span>{sek(c.now)} of {sek(g.target)}{g.kind === 'dividends' ? ' a year' : ''}</span>
-						<span class="muted saved">{g.target ? Math.min(100, Math.floor((c.now / g.target) * 100)) : 100}%</span>
+						<span>
+							{#if g.kind === 'debt'}{sek(c.now)} owed, goal {sek(g.target)}{:else}{sek(c.now)} of {sek(g.target)}{g.kind === 'dividends' ? ' a year' : ''}{/if}
+						</span>
+						<span class="muted saved">{Math.floor(progress(g, c.now) * 100)}%</span>
 					</div>
-					<div class="bar"><div style:width="{g.target ? Math.min(100, (c.now / g.target) * 100) : 100}%"></div></div>
+					<div class="bar"><div style:width="{progress(g, c.now) * 100}%"></div></div>
 					<p>
 						{#if c.reached === 0}
 							<span class="ok">Reached</span>

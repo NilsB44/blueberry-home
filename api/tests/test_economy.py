@@ -76,8 +76,9 @@ def test_goals_round_trip_with_default_growth(admin_client):
     e = admin_client.get("/api/economy").json()
     assert e["goals"] == [] and e["growth"] == {"return_pct": 7, "dividend_pct": 3}
     goals = [
-        {"name": "Avanza 100k", "kind": "investments", "target": 100000},
-        {"name": "", "kind": "dividends", "target": 1000},
+        {"name": "Avanza 100k", "kind": "investments", "target": 100000, "start": None},
+        {"name": "", "kind": "dividends", "target": 1000, "start": None},
+        {"name": "Debt free", "kind": "debt", "target": 0, "start": 250000},
     ]
     admin_client.put("/api/economy", json={"goals": goals, "growth": {"return_pct": 5}})
     e = admin_client.get("/api/economy").json()
