@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     # The daily Honeygain lucky pot reminder; its topic and hour are on the earn apps page.
     # Off in tests.
     honeygain_reminder: bool = True
+    # Value the economy page's holdings with IG's prices every evening. Off in tests.
+    holding_prices: bool = True
     # A line per install, appended by scripts/update-hub.sh on the Pi.
     deploy_log_path: Path = Path("./data/deploys.log")
     # Trading: the watcher reads prices from IG's API (keys from My Account on IG). Everything

@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, progress, project, rebase, record, span, type Account, type Economy, type Goal, type Growth } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -139,4 +139,45 @@ test('every goal has a label, old kinds too', () => {
 	assert.equal(label({ name: 'Avanza 100k', kind: 'net_worth', target: 1 }), 'Avanza 100k');
 	assert.equal(label({ name: '', kind: 'debt', target: 0 }), 'Loans owed');
 	assert.equal(label({ name: '', kind: 'investments', target: 1 }), 'Investments');
+});
+
+const VOLVO: Holding = { name: 'Volvo', epic: 'V', quantity: 100, cost: 25000, fx_epic: '', scale: 1, account: 'ISK' };
+const BTC: Holding = { name: 'Bitcoin', epic: 'B', quantity: 0.1, cost: 60000, fx_epic: 'USD', scale: 1, account: 'ISK' };
+const PRICES: Prices = {
+	V: { '2026-12-01': 270, '2026-12-02': 280 },
+	B: { '2026-12-02': 90000 },
+	USD: { '2026-12-01': 10.5, '2026-12-02': 11 }
+};
+
+test('values a holding from its price, converted to SEK and scaled', () => {
+	assert.equal(valueOf(VOLVO, PRICES), 28000);
+	assert.equal(valueOf(VOLVO, PRICES, '2026-12-01'), 27000);
+	assert.equal(valueOf(BTC, PRICES), 99000);
+	assert.equal(valueOf({ ...VOLVO, scale: 0.01 }, PRICES), 280);
+	// No price yet, or none for its currency.
+	assert.equal(valueOf(BTC, PRICES, '2026-12-01'), null);
+	assert.equal(valueOf({ ...BTC, fx_epic: 'EUR' }, PRICES), null);
+	assert.equal(priceOn(PRICES, 'V', '2026-11-30'), null);
+});
+
+test('history counts only days with a price for every holding', () => {
+	assert.deepEqual(valueHistory([VOLVO, BTC], PRICES), [{ day: '2026-12-02', value: 127000 }]);
+	assert.deepEqual(valueHistory([VOLVO], PRICES).map((p) => p.value), [27000, 28000]);
+});
+
+test('accounts that holdings name take their value', () => {
+	const e = {
+		accounts: [
+			{ name: 'ISK', kind: 'investment', balance: 1, monthly: 500, since: '2026-11-01' },
+			{ name: 'Savings', kind: 'cash', balance: 5 }
+		],
+		holdings: [VOLVO, BTC]
+	} as Economy;
+	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), true);
+	assert.equal(e.accounts[0].balance, 127000);
+	assert.equal(e.accounts[0].since, '2026-12-02');
+	assert.equal(e.accounts[1].balance, 5);
+	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), false);
+	// A missing price leaves the balance as it was.
+	assert.equal(syncAccounts(e, { V: PRICES.V }, '2026-12-03'), false);
 });

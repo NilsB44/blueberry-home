@@ -62,3 +62,13 @@ Without a topic, alerts still appear on the Trading page.
 `api/tests/test_trading.py` runs the watcher against a fake IG, ntfy and feed: levels, the
 cooldown, closed markets, expired levels, re-login and the feed. With real keys, **Check now**
 reads prices immediately even while the watcher is switched off.
+
+## Holdings on the economy page
+
+**Economy → Holdings** values shares, indices and coins with the same IG login, every evening at
+22 (after Stockholm and New York close), in one request for every market. Add each holding's
+quantity and what you paid in SEK, and press **Find** to pick its IG market. For a market quoted
+in dollars or euros, also pick IG's USD/SEK or EUR/SEK as its currency. If a value is off by 100,
+IG quotes that market in cents or öre: set its scale to 0.01. Pick an account under "Balance of"
+and that account's balance follows its holdings, so net worth and goals do too. **Check prices
+now** reads them immediately. Prices are kept per day, for the value-over-time line.

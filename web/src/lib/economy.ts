@@ -29,6 +29,20 @@ export type Growth = { return_pct: number; dividend_pct: number };
 // One month's totals, noted when the page is opened, for each goal's history.
 // balances: each account's value by name, loans as what is owed.
 export type Snapshot = { month: string; balances: Record<string, number> };
+// A share, index or coin priced daily from IG. epic: IG's id for its market. cost: SEK paid for all of it.
+// fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
+// (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
+export type Holding = {
+	name: string;
+	epic: string;
+	quantity: number;
+	cost: number;
+	fx_epic: string;
+	scale: number;
+	account: string;
+};
+// Each market's price by day (YYYY-MM-DD), oldest first, as IG quoted it.
+export type Prices = Record<string, Record<string, number>>;
 export type Economy = {
 	accounts: Account[];
 	subscriptions: Subscription[];
@@ -40,6 +54,7 @@ export type Economy = {
 	history: Snapshot[];
 	// Birth year, to compare with others the same age. null: not set.
 	born: number | null;
+	holdings: Holding[];
 };
 
 export const KINDS: { id: AccountKind; label: string }[] = [
@@ -285,3 +300,42 @@ const pct = (part: number, whole: number) => `${round((part / whole) * 100)}%`;
 
 const fmt = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 });
 export const sek = (n: number) => fmt.format(n);
+
+/** A market's price on a day, or the last one before it; null when there is none yet. */
+export function priceOn(prices: Prices, epic: string, day?: string) {
+	const series = prices[epic] ?? {};
+	let found: number | null = null;
+	for (const d of Object.keys(series).sort()) if (!day || d <= day) found = series[d];
+	return found;
+}
+
+/** A holding's value in SEK on a day (the latest without one), or null while a price is missing. */
+export function valueOf(h: Holding, prices: Prices, day?: string) {
+	const price = priceOn(prices, h.epic, day);
+	const fx = h.fx_epic ? priceOn(prices, h.fx_epic, day) : 1;
+	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
+}
+
+/** All holdings' value in SEK, on each day that has prices for every one of them. */
+export function valueHistory(holdings: Holding[], prices: Prices) {
+	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[h.epic] ?? {})))].sort();
+	const out: { day: string; value: number }[] = [];
+	for (const day of days) {
+		const values = holdings.map((h) => valueOf(h, prices, day));
+		if (values.every((v) => v !== null)) out.push({ day, value: values.reduce((s: number, v) => s + v!, 0) });
+	}
+	return out;
+}
+
+/** Sets each account that holdings name to their value today. Returns whether anything changed. */
+export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
+	let changed = false;
+	for (const a of e.accounts) {
+		const held = e.holdings.filter((h) => h.account && h.account === a.name);
+		const values = held.map((h) => valueOf(h, prices));
+		if (!held.length || values.some((v) => v === null)) continue;
+		const sum = Math.round(values.reduce((s: number, v) => s + v!, 0));
+		if (sum !== a.balance || a.since !== today) (a.balance = sum), (a.since = today), (changed = true);
+	}
+	return changed;
+}

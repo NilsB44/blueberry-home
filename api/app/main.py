@@ -12,6 +12,7 @@ from app.db import init_db
 from app.modules import MODULES, ModuleInfo
 from app.modules.earn import reminder as honeygain_reminder
 from app.modules.earn.router import router as earn_router
+from app.modules.economy import prices as holding_prices
 from app.modules.economy.router import router as economy_router
 from app.modules.files.router import router as files_router
 from app.modules.home.router import router as home_router
@@ -39,6 +40,8 @@ async def lifespan(_: FastAPI):
         tasks.append(asyncio.create_task(trading_watcher.loop()))
     if settings.honeygain_reminder:
         tasks.append(asyncio.create_task(honeygain_reminder.loop()))
+    if settings.holding_prices:
+        tasks.append(asyncio.create_task(holding_prices.loop()))
     yield
     for task in tasks:
         task.cancel()

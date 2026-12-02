@@ -8,12 +8,16 @@ the API only checks the shape and size and stores it.
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+import httpx
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlmodel import select
 
 from app.auth.deps import DbSession, OwnerUser
 from app.auth.models import utcnow
-from app.modules.economy.models import EconomyData
+from app.modules.economy import prices
+from app.modules.economy.models import EconomyData, MarketPrice
+from app.modules.trading import watcher as ig
 
 router = APIRouter(prefix="/api/economy", tags=["economy"])
 
@@ -103,6 +107,26 @@ class Snapshot(BaseModel):
     balances: dict[Name, Amount] = Field(default_factory=dict, max_length=100)
 
 
+Epic = Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9._-]*$")]
+
+
+class Holding(BaseModel):
+    """A share, index or coin valued every day from IG's price (see prices.py)."""
+
+    name: Name
+    # IG's id for the market, found with the trading page's market search.
+    epic: Epic
+    quantity: Amount
+    # What was paid for all of it, in SEK, for the gain.
+    cost: Positive = 0
+    # For a market quoted in another currency: IG's market for that currency in SEK, e.g. USD/SEK.
+    fx_epic: Epic = ""
+    # IG's price times this is the price in the market's currency, e.g. 0.01 for prices in cents.
+    scale: float = Field(default=1, gt=0, le=1e6)
+    # The account whose balance becomes this holding's value, together with the others naming it.
+    account: Annotated[str, Field(max_length=60)] = ""
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -116,6 +140,7 @@ class Economy(BaseModel):
     history: list[Snapshot] = Field(default_factory=list, max_length=600)
     # To compare with others the same age.
     born: int | None = Field(default=None, ge=1900, le=2100)
+    holdings: list[Holding] = Field(default_factory=list, max_length=prices.MAX_MARKETS)
 
 
 @router.get("")
@@ -132,3 +157,36 @@ def put_economy(economy: Economy, user: OwnerUser, db: DbSession) -> Economy:
     db.add(row)
     db.commit()
     return economy
+
+
+class PriceHistory(BaseModel):
+    # Each market's price by day (YYYY-MM-DD), oldest first.
+    prices: dict[str, dict[date, float]]
+    ig_configured: bool
+    error: str
+
+
+@router.get("/prices")
+def get_prices(_: OwnerUser, db: DbSession) -> PriceHistory:
+    """The stored daily prices of the markets the holdings use."""
+    epics = prices.epics_in_use(db)
+    out: dict[str, dict[date, float]] = {e: {} for e in epics}
+    rows = db.exec(
+        select(MarketPrice).where(MarketPrice.epic.in_(epics)).order_by(MarketPrice.day)
+    ).all()
+    for r in rows:
+        out[r.epic][r.day] = r.price
+    return PriceHistory(prices=out, ig_configured=ig.ig_configured(), error=prices.state.error)
+
+
+@router.post("/prices/check")
+def check_prices(user: OwnerUser, db: DbSession) -> PriceHistory:
+    """Reads today's prices now instead of waiting for the evening's check."""
+    try:
+        with ig.make_client() as client:
+            prices.check_now(client, db)
+    except ig.IgError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach IG") from e
+    return get_prices(user, db)
