@@ -70,3 +70,20 @@ def test_earned_round_trips_and_defaults_to_zero(admin_client):
     assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 3.5, "honeygain": 2.27}
     negative = {"earned": {"earnapp": -1}}
     assert admin_client.put("/api/economy", json=negative).status_code == 422
+
+
+def test_goals_round_trip_with_default_growth(admin_client):
+    e = admin_client.get("/api/economy").json()
+    assert e["goals"] == [] and e["growth"] == {"return_pct": 7, "dividend_pct": 3}
+    goals = [
+        {"name": "Avanza 100k", "kind": "investments", "target": 100000},
+        {"name": "", "kind": "dividends", "target": 1000},
+    ]
+    admin_client.put("/api/economy", json={"goals": goals, "growth": {"return_pct": 5}})
+    e = admin_client.get("/api/economy").json()
+    assert e["goals"] == goals
+    assert e["growth"] == {"return_pct": 5, "dividend_pct": 3}
+    bad = {"goals": [{"kind": "crypto", "target": 1}]}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+    bad = {"growth": {"dividend_pct": -1}}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422

@@ -1,5 +1,5 @@
 """The owner's economy: accounts and loans, subscriptions, a wishlist checked against
-purchase rules, and what the earn apps have made (shown on the costs page).
+purchase rules, savings goals, and what the earn apps have made (shown on the costs page).
 
 Like the home-screen layout, the web app owns the meaning (net worth, totals, which rules pass);
 the API only checks the shape and size and stores it.
@@ -74,6 +74,20 @@ class Earned(BaseModel):
     honeygain: Positive = 0
 
 
+class Goal(BaseModel):
+    name: Annotated[str, Field(max_length=60)] = ""
+    # net_worth and investments are balances in SEK; dividends is SEK a year.
+    kind: Literal["net_worth", "investments", "dividends"]
+    target: Positive
+
+
+class Growth(BaseModel):
+    """The assumptions every goal is projected with."""
+
+    return_pct: float = Field(default=7, ge=-50, le=100)
+    dividend_pct: float = Field(default=3, ge=0, le=100)
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -81,6 +95,8 @@ class Economy(BaseModel):
     wishlist: list[WishItem] = Field(default_factory=list, max_length=100)
     # For the costs page.
     earned: Earned = Field(default_factory=Earned)
+    goals: list[Goal] = Field(default_factory=list, max_length=50)
+    growth: Growth = Field(default_factory=Growth)
 
 
 @router.get("")
