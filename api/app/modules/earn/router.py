@@ -7,11 +7,14 @@ app's own dashboard and aren't available here.
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter
+import httpx
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 
-from app.auth.deps import OwnerUser
+from app.auth.deps import DbSession, OwnerUser
 from app.config import get_settings
+from app.modules.earn import reminder
+from app.modules.earn.reminder import EarnSettings
 
 router = APIRouter(prefix="/api/earn", tags=["earn"])
 
@@ -58,3 +61,27 @@ def status(_: OwnerUser) -> Status:
         else report.generated_at.replace(tzinfo=UTC)
     )
     return Status(generated_at=at, stale=datetime.now(UTC) - at > STALE_AFTER, apps=report.apps)
+
+
+@router.get("/settings")
+def get_earn_settings(_: OwnerUser, db: DbSession) -> EarnSettings:
+    return reminder.load_settings(db)
+
+
+@router.put("/settings")
+def put_earn_settings(body: EarnSettings, user: OwnerUser, db: DbSession) -> EarnSettings:
+    reminder.save_settings(db, body, user.id)
+    return body
+
+
+@router.post("/test-reminder")
+def test_reminder(_: OwnerUser, db: DbSession) -> dict[str, str]:
+    url = reminder.load_settings(db).ntfy_url
+    if not url:
+        raise HTTPException(400, "Set an ntfy topic first.")
+    try:
+        with httpx.Client(timeout=10) as client:
+            reminder.push(client, url, "A test: the daily reminder will look like this.")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Couldn't reach ntfy ({type(e).__name__}).") from e
+    return {"status": "sent"}

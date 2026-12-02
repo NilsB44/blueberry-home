@@ -31,11 +31,10 @@ safe: it skips EarnApp once installed and only recreates the container if someth
 
 ## Lucky pot reminder
 
-The hub pushes "Open today's lucky pot" to your phone at 19:00 every day, through the ntfy topic
-on the trading settings page, and tapping it opens the Honeygain dashboard. It doesn't open the
-pot itself: Honeygain's terms forbid bots, and a ban would cost the whole balance for about 50
-credits a day. Change the hour with `HUB_HONEYGAIN_REMINDER_HOUR`, or turn it off with
-`HUB_HONEYGAIN_REMINDER=false`, in the hub's `.env`.
+The hub pushes "Open today's lucky pot" to your phone every day (19:00 by default), and tapping
+it opens the Honeygain dashboard. Set the ntfy topic and the hour, or turn it off, on the earn
+apps page. It doesn't open the pot itself: Honeygain's terms forbid bots, and a ban would cost
+the whole balance for about 50 credits a day.
 
 ## Guest network?
 
