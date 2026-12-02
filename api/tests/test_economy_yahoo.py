@@ -93,3 +93,10 @@ def test_found_round_trips_on_a_holding(admin_client):
     assert saved["yahoo"] == "COR" and saved["found"]["dividend_pct"] == 1.0
     bad = holding | {"yahoo": "no spaces"}
     assert admin_client.put("/api/economy", json={"holdings": [bad]}).status_code == 422
+
+
+def test_a_symbol_that_could_change_the_url_is_refused(world):
+    world.quotes = [{"symbol": "../../v1/x", "quoteType": "EQUITY"}]
+    with pytest.raises(yahoo.YahooError):
+        yahoo.look_up("Anything")
+    assert all(r.url.path.endswith("/search") for r in world.requests)

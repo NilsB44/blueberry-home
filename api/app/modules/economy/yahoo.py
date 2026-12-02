@@ -6,12 +6,16 @@ keeps what it had. The web app asks once a month per holding, so this is a few c
 """
 
 import math
+import re
 import time
+from urllib.parse import quote as escape
 
 import httpx
 
 SEARCH = "https://query2.finance.yahoo.com/v1/finance/search"
 CHART = "https://query2.finance.yahoo.com/v8/finance/chart/"
+# A symbol, like COR or VOLV-B.ST: nothing that could change the path of the URL it goes in.
+SYMBOL = re.compile(r"[A-Za-z0-9.^=_-]{1,24}")
 # Yahoo turns away clients without a browser-like name.
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 KINDS = {
@@ -67,7 +71,11 @@ def find(client: httpx.Client, name: str) -> dict:
 
 def dividend_pct(client: httpx.Client, symbol: str) -> tuple[float, str]:
     """The last year's dividends as % of today's price, and Yahoo's name for it."""
-    data = _get(client, CHART + symbol, {"range": "1y", "interval": "1mo", "events": "div"})
+    if not SYMBOL.fullmatch(symbol) or symbol.strip(".") == "":
+        raise YahooError(f"{symbol[:24]!r} isn't a Yahoo Finance symbol.")
+    data = _get(
+        client, CHART + escape(symbol, safe=""), {"range": "1y", "interval": "1mo", "events": "div"}
+    )
     result = ((data.get("chart") or {}).get("result") or [None])[0]
     if not result:
         raise YahooError(f"Yahoo Finance has no prices for {symbol}.")
