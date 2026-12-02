@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, historyOf, label, paydays, pick, short, soonest, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -194,6 +194,21 @@ test('a balance below zero, like a loan alone, counts from where it started', ()
 
 test('goals sort soonest first, unreachable last', () => {
 	assert.deepEqual([null, 12, 0, 3, null].sort(soonest), [0, 3, 12, null, null]);
+});
+
+test('goals sort easiest first: most done, then soonest', () => {
+	const goals = [
+		{ done: 0.01, reached: 300 },
+		{ done: 0.99, reached: 1 },
+		{ done: 0.4, reached: null },
+		{ done: 0.4, reached: 20 }
+	];
+	assert.deepEqual(goals.sort(easiest), [
+		{ done: 0.99, reached: 1 },
+		{ done: 0.4, reached: 20 },
+		{ done: 0.4, reached: null },
+		{ done: 0.01, reached: 300 }
+	]);
 });
 
 test('chart amounts are short', () => {

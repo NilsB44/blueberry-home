@@ -231,9 +231,13 @@ export const monthName = (months: number, today = new Date(), month: 'long' | 's
 		year: 'numeric'
 	});
 
-/** Order goals by when they are expected: reached first, then soonest, never last. */
+/** Order by when expected: reached first, then soonest, never last. */
 export const soonest = (a: number | null, b: number | null) =>
 	a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
+
+/** Order goals easiest first: most done first, then soonest expected. */
+export const easiest = (a: { done: number; reached: number | null }, b: { done: number; reached: number | null }) =>
+	b.done - a.done || soonest(a.reached, b.reached);
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 /** A short amount for chart labels: "100K kr", "1.2M kr". */

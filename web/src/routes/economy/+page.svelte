@@ -8,7 +8,7 @@
 		label,
 		pick,
 		short,
-		soonest,
+		easiest,
 		isoDate,
 		judge,
 		KINDS,
@@ -513,7 +513,12 @@
 				<div class="card stack">
 					{#each e.goals
 						.map((g, i) => ({ g, i, p: plan(g, e!) }))
-						.sort((a, b) => soonest(a.p.reached, b.p.reached)) as { g, i, p } (i)}
+						.sort((a, b) =>
+							easiest(
+								{ done: progress(a.g, a.p.now), reached: a.p.reached },
+								{ done: progress(b.g, b.p.now), reached: b.p.reached }
+							)
+						) as { g, i, p } (i)}
 						<button type="button" class="option goal" onclick={() => ((goal = i), (draft = null))}>
 							<span class="row">
 								<span>{label(g)}</span>
