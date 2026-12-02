@@ -164,6 +164,7 @@
 	<div class="card stack">
 		{#each e.goals
 			.map((g, i) => ({ g, i, p: plan(g, e!) }))
+			.filter(({ g }) => !g.completed)
 			.sort((a, b) =>
 				easiest(
 					{ done: progress(a.g, a.p.now), reached: a.p.reached },

@@ -18,6 +18,7 @@ Key moments in the project, oldest first. Add a line when something significant 
   which moved there from the economy page with their projections and What if.
 - 2026-12-02 Goodreads retired its shelf RSS feeds (Oct 2026), so book goals read the public shelf
   widget instead. It has no read dates, so a goal counts books added to Read after it was set.
+- 2026-12-02 Goals reaching 100% move to a Completed tab on the goals page, newest first.
 - 2026-12-02 Project docs (backlog, milestones, plan, guides) appear under My files → Project on the
   hub, refreshed with every update, for reading on the phone.
 - 2026-12-02 Weekly privacy scan: GitHub checks the public repo's history for keys and personal

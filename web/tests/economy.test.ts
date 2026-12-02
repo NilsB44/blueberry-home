@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -333,6 +333,25 @@ test('an icon typed as a website shows its logo; an emoji stays an emoji', () =>
 test('a trend line fits its own range, negative values too', () => {
 	assert.equal(trend([-300, -200, -100]), '0,95 150,50 300,5');
 	assert.equal(trend([5, 5]), '0,95 300,95');
+});
+
+test('goals that reach 100% are marked completed once, on that day', () => {
+	const e = {
+		accounts: [{ name: 'Avanza', kind: 'investment', balance: 120_000 }],
+		growth: { return_pct: 7, dividend_pct: 3 },
+		goals: [
+			{ name: 'Avanza 100k', kind: 'net_worth', target: 100_000, accounts: ['Avanza'], start: 0 },
+			{ name: 'Avanza 1M', kind: 'net_worth', target: 1_000_000, accounts: ['Avanza'], start: 0 },
+			{ name: 'Old', kind: 'net_worth', target: 1, accounts: [], start: 0, completed: '2025-01-01' }
+		],
+		life: [
+			{ name: 'Spanish', area: 'learning', done: 0, target: 1, unit: '', steps: [{ name: 'A1', done: true }], added: '2026-01-01', deadline: null },
+			{ name: 'Read', area: 'reading', done: 3, target: 10, unit: 'books', steps: [], added: '2026-01-01', deadline: null }
+		]
+	} as unknown as Economy;
+	complete(e, '2026-12-02');
+	assert.deepEqual(e.goals.map((g) => g.completed), ['2026-12-02', undefined, '2025-01-01']);
+	assert.deepEqual(e.life.map((g) => g.completed), ['2026-12-02', undefined]);
 });
 
 test('works out a holding\'s type and region from its market and currency', () => {

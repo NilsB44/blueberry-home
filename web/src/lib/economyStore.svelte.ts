@@ -1,6 +1,6 @@
 /** The owner's economy, loaded and saved the same way by the economy and goals pages. */
 import { api } from './api.ts';
-import { dividendYield, isoDate, pick, project, record, syncAccounts, toLookUp, type Economy, type Found, type Prices } from './economy.ts';
+import { complete, dividendYield, isoDate, pick, project, record, syncAccounts, toLookUp, type Economy, type Found, type Prices } from './economy.ts';
 import { session } from './session.svelte.ts';
 
 export type PriceHistory = { prices: Prices; ig_configured: boolean; error: string };
@@ -66,6 +66,7 @@ export function useEconomy() {
 
 	$effect(() => {
 		if (!s.e) return;
+		complete(s.e);
 		const json = JSON.stringify(s.e);
 		if (json === last) return;
 		const t = setTimeout(async () => {
