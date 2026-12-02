@@ -76,9 +76,15 @@ def test_goals_round_trip_with_default_growth(admin_client):
     e = admin_client.get("/api/economy").json()
     assert e["goals"] == [] and e["growth"] == {"return_pct": 7, "dividend_pct": 3}
     goals = [
-        {"name": "Avanza 100k", "kind": "investments", "target": 100000, "start": None},
-        {"name": "", "kind": "dividends", "target": 1000, "start": None},
-        {"name": "Debt free", "kind": "debt", "target": 0, "start": 250000},
+        {
+            "name": "Avanza 100k",
+            "kind": "net_worth",
+            "target": 100000,
+            "accounts": ["Avanza"],
+            "start": None,
+        },
+        {"name": "", "kind": "dividends", "target": 1000, "accounts": [], "start": None},
+        {"name": "Debt free", "kind": "debt", "target": 0, "accounts": [], "start": 250000},
     ]
     admin_client.put("/api/economy", json={"goals": goals, "growth": {"return_pct": 5}})
     e = admin_client.get("/api/economy").json()
@@ -87,4 +93,15 @@ def test_goals_round_trip_with_default_growth(admin_client):
     bad = {"goals": [{"kind": "crypto", "target": 1}]}
     assert admin_client.put("/api/economy", json=bad).status_code == 422
     bad = {"growth": {"dividend_pct": -1}}
+    assert admin_client.put("/api/economy", json=bad).status_code == 422
+
+
+def test_history_and_birth_year_round_trip(admin_client):
+    e = admin_client.get("/api/economy").json()
+    assert e["history"] == [] and e["born"] is None
+    month = {"month": "2026-12", "balances": {"Avanza": 62000, "CSN": 20000}}
+    admin_client.put("/api/economy", json={"history": [month], "born": 1996})
+    e = admin_client.get("/api/economy").json()
+    assert e["history"] == [month] and e["born"] == 1996
+    bad = {"history": [month | {"month": "December"}]}
     assert admin_client.put("/api/economy", json=bad).status_code == 422

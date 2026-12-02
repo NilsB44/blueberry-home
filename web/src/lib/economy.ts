@@ -18,12 +18,17 @@ export type Rules = {
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
 // earned: what the earn apps have paid in all, in USD, for the costs page.
 export type Earned = { earnapp: number; honeygain: number };
-// net_worth and investments are balances; dividends is SEK a year; debt is what is owed on all loans.
+// net_worth: what the chosen accounts are worth, loans taken off; dividends: SEK a year from them;
+// debt: what is owed on the chosen loans. investments: from before accounts could be chosen.
 export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';
+// accounts: the names of the accounts it counts; empty for the kind's default (see pick).
 // start: what was owed when a debt goal was set, to measure progress from.
-export type Goal = { name: string; kind: GoalKind; target: number; start?: number | null };
+export type Goal = { name: string; kind: GoalKind; target: number; accounts?: string[]; start?: number | null };
 // The assumptions every goal is projected with, in % a year.
 export type Growth = { return_pct: number; dividend_pct: number };
+// One month's totals, noted when the page is opened, for each goal's history.
+// balances: each account's value by name, loans as what is owed.
+export type Snapshot = { month: string; balances: Record<string, number> };
 export type Economy = {
 	accounts: Account[];
 	subscriptions: Subscription[];
@@ -32,6 +37,9 @@ export type Economy = {
 	earned: Earned;
 	goals: Goal[];
 	growth: Growth;
+	history: Snapshot[];
+	// Birth year, to compare with others the same age. null: not set.
+	born: number | null;
 };
 
 export const KINDS: { id: AccountKind; label: string }[] = [
@@ -42,6 +50,9 @@ export const KINDS: { id: AccountKind; label: string }[] = [
 	{ id: 'other', label: 'Other' },
 	{ id: 'loan', label: 'Loans' }
 ];
+
+// The kinds the yearly return grows, and that pay dividends. The rest only grow by their monthly saving.
+const GROWS: AccountKind[] = ['investment', 'pension'];
 
 /** Today, or another day, as YYYY-MM-DD in local time. */
 export const isoDate = (d = new Date()) =>
@@ -72,34 +83,85 @@ export function rebase(a: Account, today = isoDate()) {
 	a.since = today;
 }
 
-const signed = (a: Account) => (a.kind === 'loan' ? -current(a) : current(a));
+const signed = (a: Account, today: string) => (a.kind === 'loan' ? -current(a, today) : current(a, today));
 
-export const netWorth = (accounts: Account[]) => accounts.reduce((s, a) => s + signed(a), 0);
+export const netWorth = (accounts: Account[], today = isoDate()) => accounts.reduce((s, a) => s + signed(a, today), 0);
 
-export const totalOf = (accounts: Account[], kind: AccountKind) =>
-	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a), 0);
+export const totalOf = (accounts: Account[], kind: AccountKind, today = isoDate()) =>
+	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a, today), 0);
+
+/** Note this month's balances in the history, replacing an earlier note from the same month.
+ * Returns whether anything changed. Keeps 50 years. */
+export function record(e: Economy, today = isoDate()) {
+	if (!e.accounts.length) return false;
+	const balances: Record<string, number> = {};
+	for (const a of e.accounts) balances[a.name] = (balances[a.name] ?? 0) + Math.round(current(a, today));
+	const s: Snapshot = { month: today.slice(0, 7), balances };
+	const last = e.history.at(-1);
+	if (last && JSON.stringify(last) === JSON.stringify(s)) return false;
+	if (last?.month === s.month) e.history[e.history.length - 1] = s;
+	else e.history.push(s);
+	if (e.history.length > 600) e.history.shift();
+	return true;
+}
+
+/** A goal's value in each noted month, counting the accounts it counts today. */
+export function historyOf(goal: Goal, e: Economy) {
+	const chosen = pick(goal, e.accounts);
+	return e.history.map((h) => {
+		const sum = (f: (a: Account) => boolean) =>
+			[...new Set(chosen.filter(f).map((a) => a.name))].reduce((s, n) => s + (h.balances[n] ?? 0), 0);
+		const owned = sum((a) => a.kind !== 'loan');
+		const owed = sum((a) => a.kind === 'loan');
+		const value = {
+			net_worth: owned - owed,
+			investments: owned - owed,
+			dividends: (sum((a) => GROWS.includes(a.kind)) * e.growth.dividend_pct) / 100,
+			debt: owed
+		}[goal.kind];
+		return { month: h.month, value };
+	});
+}
+
+/** What Avanza's customers held there, by age, in SEK (Avanza, October 2021, via RikaTillsammans).
+ * Not total net worth: Sweden has no wealth statistics by age since 2007. */
+export const AVANZA_BY_AGE: { age: number; median: number; mean: number }[] = [
+	{ age: 30, median: 38_820, mean: 161_176 },
+	{ age: 35, median: 56_031, mean: 252_739 },
+	{ age: 40, median: 77_192, mean: 382_972 },
+	{ age: 45, median: 84_462, mean: 460_029 },
+	{ age: 50, median: 76_337, mean: 547_542 },
+	{ age: 55, median: 80_013, mean: 614_295 },
+	{ age: 60, median: 100_252, mean: 766_863 },
+	{ age: 65, median: 120_020, mean: 789_538 }
+];
 
 export const monthly = (s: Subscription) => (s.period === 'month' ? s.price : s.price / 12);
 
 export const subscriptionsPerMonth = (subs: Subscription[]) => subs.reduce((s, x) => s + monthly(x), 0);
 
 export const GOAL_KINDS: { id: GoalKind; label: string }[] = [
-	{ id: 'net_worth', label: 'Net worth' },
-	{ id: 'investments', label: 'Investments only' },
+	{ id: 'net_worth', label: 'Balance' },
 	{ id: 'dividends', label: 'Dividends/year' },
 	{ id: 'debt', label: 'Loans owed' }
 ];
 
-// The kinds the yearly return grows. The rest only grow by their monthly saving.
-const GROWS: AccountKind[] = ['investment', 'pension'];
+/** The accounts a goal counts: the ones it names, or else all of them (all loans, for a debt goal;
+ * investments, for a goal from before accounts could be chosen). */
+export function pick(goal: Goal, accounts: Account[]) {
+	if (goal.accounts?.length) return accounts.filter((a) => goal.accounts!.includes(a.name));
+	if (goal.kind === 'debt') return accounts.filter((a) => a.kind === 'loan');
+	if (goal.kind === 'investments') return accounts.filter((a) => a.kind === 'investment');
+	return accounts;
+}
 
 /** A goal's value month by month from today, for up to `years`, and the first month it reaches
  * the target (0: already there; null: not within `years`). Savings, payoffs and growth are monthly.
  * A debt goal is reached when what is owed falls to the target or below. */
-export function project(goal: Goal, accounts: Account[], g: Growth, today = isoDate(), years = 50) {
-	const growing = goal.kind === 'net_worth' ? GROWS : ['investment'];
+export function project(goal: Goal, all: Account[], g: Growth, today = isoDate(), years = 50) {
+	const accounts = pick(goal, all);
 	const sum = (f: (a: Account) => number, grows: boolean) =>
-		accounts.filter((a) => a.kind !== 'loan' && growing.includes(a.kind) === grows).reduce((s, a) => s + f(a), 0);
+		accounts.filter((a) => a.kind !== 'loan' && GROWS.includes(a.kind) === grows).reduce((s, a) => s + f(a), 0);
 	const save = (a: Account) => a.monthly ?? 0;
 	let grow = sum((a) => current(a, today), true);
 	let flat = sum((a) => current(a, today), false);
@@ -110,7 +172,7 @@ export function project(goal: Goal, accounts: Account[], g: Growth, today = isoD
 	const rate = (1 + g.return_pct / 100) ** (1 / 12) - 1;
 	const value = {
 		net_worth: () => grow + flat - owed(),
-		investments: () => grow,
+		investments: () => grow + flat - owed(),
 		dividends: () => (grow * g.dividend_pct) / 100,
 		debt: owed
 	}[goal.kind];
