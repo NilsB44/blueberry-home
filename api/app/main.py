@@ -14,6 +14,7 @@ from app.modules.earn import reminder as honeygain_reminder
 from app.modules.earn.router import router as earn_router
 from app.modules.economy import prices as holding_prices
 from app.modules.economy.router import router as economy_router
+from app.modules.electricity.router import router as electricity_router
 from app.modules.files.router import router as files_router
 from app.modules.home.router import router as home_router
 from app.modules.network import monitor as network_monitor
@@ -63,6 +64,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(earn_router)
 app.include_router(economy_router)
+app.include_router(electricity_router)
 app.include_router(files_router)
 app.include_router(home_router)
 app.include_router(network_router)

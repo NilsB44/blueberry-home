@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.db import get_engine
 from app.modules.economy.models import EconomyData, MarketPrice
+from app.modules.electricity import prices as electricity
 from app.modules.security.models import HubSetting
 from app.modules.trading import watcher as ig
 from app.modules.trading.models import TradingAlert
@@ -157,21 +158,27 @@ def check_now(client: httpx.Client, session: Session) -> int:
 
 
 def tick(client: httpx.Client, now: datetime) -> None:
-    """Today's check once the hour has come, unless it already ran today."""
+    """Today's check once the hour has come, unless it already ran today: the day's average
+    electricity price, then the holdings' prices if IG is set up."""
     local = now.astimezone(ZoneInfo(get_settings().timezone))
-    if local.hour < CHECK_HOUR or not ig.ig_configured():
+    if local.hour < CHECK_HOUR:
         return
     with Session(get_engine()) as session:
         done = session.get(HubSetting, CHECKED_KEY) or HubSetting(key=CHECKED_KEY)
         if done.value == local.date().isoformat():
             return
         try:
-            check(client, session, local.date())
-            state.error = ""
-        except (ig.IgError, httpx.HTTPError, ValueError) as e:
-            log.warning("Price check for holdings failed: %s", e)
-            state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."
-            return  # Tried again on the next wake.
+            electricity.store_average(client, session, local.date())
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("Couldn't store the electricity price: %s", e)
+        if ig.ig_configured():
+            try:
+                check(client, session, local.date())
+                state.error = ""
+            except (ig.IgError, httpx.HTTPError, ValueError) as e:
+                log.warning("Price check for holdings failed: %s", e)
+                state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."
+                return  # Tried again on the next wake.
         done.value = local.date().isoformat()
         done.changed_at = now
         session.add(done)
