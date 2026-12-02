@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import {
+		AVANZA_BY_AGE,
 		current,
 		GOAL_KINDS,
+		historyOf,
+		pick,
 		isoDate,
 		judge,
 		KINDS,
@@ -13,6 +16,7 @@
 		project,
 		projected,
 		rebase,
+		record,
 		sek,
 		span,
 		subscriptionsPerMonth,
@@ -22,17 +26,30 @@
 	} from '#lib/economy.ts';
 	import { session } from '#lib/session.svelte.ts';
 
-	const TABS = ['Overview', 'Goals', 'Subscriptions', 'Purchases'] as const;
+	const TABS = ['Overview', 'Goals', 'What if', 'Subscriptions', 'Purchases'] as const;
 	let tab = $state<(typeof TABS)[number]>('Overview');
 	let e = $state<Economy | null>(null);
 	let error = $state('');
 	let saved = $state('');
 	let open = $state<number | null>(null);
+	// The goal shown in full, and the What if tab's numbers, which are never saved.
+	let goal = $state<number | null>(null);
+	let w = $state({ extra: 0, return_pct: 7, dividend_pct: 3 });
 
 	$effect(() => {
 		if (session.user?.is_owner)
 			api<Economy>('/economy')
-				.then((r) => (e = r))
+				.then((r) => {
+					// Saved as loaded, so this month's history note below is saved too.
+					last = JSON.stringify(r);
+					record(r);
+					// Goals from before accounts could be chosen: "investments only" becomes those accounts.
+					for (const g of r.goals)
+						if (g.kind === 'investments')
+							(g.accounts = pick(g, r.accounts).map((a) => a.name)), (g.kind = 'net_worth');
+					w = { extra: 0, ...r.growth };
+					e = r;
+				})
 				.catch((err) => (error = err.message));
 	});
 
@@ -62,17 +79,44 @@
 
 	const today = () => new Date().toISOString().slice(0, 10);
 
-	// The chart runs a bit past the month a goal is reached, or 30 years when it isn't.
-	function chart(goal: Goal, e: Economy) {
-		const { points, reached } = project(goal, e.accounts, e.growth);
-		const months = reached === null ? 360 : Math.min(600, Math.max(12, Math.ceil(reached * 1.25)));
-		const shown = points.slice(0, months + 1);
-		const top = Math.max(goal.target, ...shown) * 1.05 || 1;
-		const bottom = Math.min(0, ...shown);
+	// A line through points spread over 300 wide, 100 high, with the target's height.
+	function chart(points: number[], target: number, months: number) {
+		const top = Math.max(target, ...points) * 1.05 || 1;
+		const bottom = Math.min(0, ...points);
 		const y = (v: number) => 100 - ((v - bottom) / (top - bottom)) * 100;
-		const line = shown.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' ');
-		return { now: points[0], reached, months, line, target: y(goal.target), dot: reached && (reached / months) * 300 };
+		return { line: points.map((v, i) => `${(i / months) * 300},${y(v)}`).join(' '), target: y(target) };
 	}
+
+	// The accounts, plus an extra monthly amount invested, in an account of its own.
+	const EXTRA = '(extra)';
+	const withExtra = (e: Economy, extra: number) =>
+		extra ? [...e.accounts, { name: EXTRA, kind: 'investment' as const, balance: 0, monthly: extra }] : e.accounts;
+
+	// A goal's projection, run a bit past the month it is reached, or 30 years when it isn't.
+	// The extra counts towards a goal that names its accounts too.
+	function plan(goal: Goal, e: Economy, growth = e.growth, extra = 0) {
+		const counted = extra && goal.accounts?.length ? { ...goal, accounts: [...goal.accounts, EXTRA] } : goal;
+		const { points, reached } = project(counted, withExtra(e, extra), growth);
+		const months = reached === null ? 360 : Math.min(600, Math.max(12, Math.ceil(reached * 1.25)));
+		const c = chart(points.slice(0, months + 1), goal.target, months);
+		return { ...c, now: points[0], reached, months, dot: reached && (reached / months) * 300 };
+	}
+
+	// One colour per kind of account, for the breakdown on the overview. Readable in both themes.
+	const COLORS: Record<string, string> = {
+		cash: '#3d8bd9',
+		investment: 'var(--accent)',
+		pension: '#2a9d8f',
+		property: '#d98b2b',
+		other: '#9aa1c4',
+		loan: 'var(--danger)'
+	};
+
+	// Everything owned, loans left out, for the breakdown's percentages.
+	const assets = (e: Economy) => e.accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
+
+	const label = (g: Goal) => g.name || GOAL_KINDS.find((k) => k.id === g.kind)!.label;
+	const unit = (g: Goal) => (g.kind === 'dividends' ? ' a year' : '');
 
 	// A number typed into a field, or null while it is empty or half-typed.
 	const typed = (ev: Event) => {
@@ -100,11 +144,23 @@
 			<div class="card stack">
 				<p class="muted small">Net worth</p>
 				<p class="big">{sek(netWorth(e.accounts))}</p>
+				{#if assets(e) > 0}
+					<div class="split" role="img" aria-label="What you own, by kind">
+						{#each KINDS as k}
+							{@const sum = totalOf(e.accounts, k.id)}
+							{#if k.id !== 'loan' && sum > 0}<span style:flex-grow={sum} style:background={COLORS[k.id]}></span>{/if}
+						{/each}
+					</div>
+				{/if}
 				<div class="totals">
 					{#each KINDS as k}
 						{@const sum = totalOf(e.accounts, k.id)}
 						{#if sum}
-							<span>{k.label}</span><span class="num">{k.id === 'loan' ? '−' : ''}{sek(sum)}</span>
+							<span><i class="dot" style:background={COLORS[k.id]}></i>{k.label}</span>
+							<span class="num">
+								{k.id === 'loan' ? '−' : ''}{sek(sum)}
+								{#if k.id !== 'loan' && assets(e) > 0}<span class="muted small pct">{Math.round((sum / assets(e)) * 100)}%</span>{/if}
+							</span>
 						{/if}
 					{/each}
 				</div>
@@ -161,61 +217,202 @@
 				</button>
 			</div>
 		{:else if tab === 'Goals'}
-			<div class="card stack">
-				<h2>Assumptions</h2>
-				<div class="grid">
-					<label>Yearly return (%) <input type="number" min="-50" max="100" step="any" bind:value={e.growth.return_pct} /></label>
-					<label>Dividend yield (%) <input type="number" min="0" max="100" step="any" bind:value={e.growth.dividend_pct} /></label>
-				</div>
-				<p class="muted small">
-					The return grows Investments and Pension accounts, with dividends reinvested. Other accounts grow only by
-					their monthly saving. Dividends a year are your investments times the yield.
-				</p>
-			</div>
-			{#each e.goals as g, i (i)}
-				{@const c = chart(g, e)}
+			{@const g = goal === null ? null : e.goals[goal]}
+			{#if g}
+				{@const p = plan(g, e)}
+				{@const h = historyOf(g, e)}
+				{@const hc = chart(h.map((x) => x.value), g.target, Math.max(1, h.length - 1))}
+				<button type="button" class="ghost back" onclick={() => (goal = null)}>← All goals</button>
 				<div class="card stack">
+					<h2>{label(g)}</h2>
+					<p class="big">
+						{sek(p.now)}
+						<span class="muted small">{g.kind === 'debt' ? `owed, goal ${sek(g.target)}` : `of ${sek(g.target)}${unit(g)}`}</span>
+					</p>
+					<div class="bar"><div style:width="{progress(g, p.now) * 100}%"></div></div>
+					<p>
+						{#if p.reached === 0}
+							<span class="ok">Reached</span>
+						{:else if p.reached}
+							Expected <strong>{monthName(p.reached)}</strong> <span class="muted">· in {span(p.reached)}</span>
+						{:else}
+							<span class="no">Not within 50 years</span> <span class="muted small">at this saving and return</span>
+						{/if}
+					</p>
+					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Projection">
+						<line class="target" x1="0" x2="300" y1={p.target} y2={p.target} />
+						<polyline points={p.line} />
+						{#if p.dot}<line class="when" x1={p.dot} x2={p.dot} y1="0" y2="100" />{/if}
+					</svg>
+					<div class="row muted small"><span>Today</span><span class="saved">{monthName(p.months)}</span></div>
+					<p class="muted small">
+						Projected with {e.growth.return_pct}% a year{g.kind === 'dividends' ? ` and a ${e.growth.dividend_pct}% yield` : ''}
+						and today's monthly {g.kind === 'debt' ? 'payoffs' : 'savings'}. Try other numbers under What if.
+					</p>
+				</div>
+				<div class="card stack">
+					<h2>History</h2>
+					{#if h.length > 1}
+						<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="History">
+							<line class="target" x1="0" x2="300" y1={hc.target} y2={hc.target} />
+							<polyline points={hc.line} />
+						</svg>
+						<div class="row muted small"><span>{h[0].month}</span><span class="saved">{h.at(-1)!.month}</span></div>
+					{/if}
+					<div class="totals">
+						{#each h.slice(-12).reverse() as x}
+							<span class="muted">{x.month}</span><span class="num">{sek(x.value)}</span>
+						{/each}
+					</div>
+					<p class="muted small">A point is saved each month you open this page, so the line grows over time.</p>
+				</div>
+				<div class="card stack">
+					<h2>Edit</h2>
 					<div class="line">
 						<input bind:value={g.name} maxlength="60" placeholder="Name, like Avanza 100k" aria-label="Name" />
 						<select
 							bind:value={g.kind}
 							onchange={() => {
-								if (g.kind === 'debt') (g.target = 0), (g.start = totalOf(e!.accounts, 'loan'));
+								if (g.kind === 'debt') (g.accounts = []), (g.target = 0), (g.start = plan(g, e!).now);
 							}}
 							aria-label="Goal for"
 						>
 							{#each GOAL_KINDS as k}<option value={k.id}>{k.label}</option>{/each}
 						</select>
 						<input type="number" min="0" step="any" bind:value={g.target} aria-label="Target" />
-						<button type="button" class="ghost" onclick={() => e!.goals.splice(i, 1)} aria-label="Remove">✕</button>
+						<button
+							type="button"
+							class="ghost"
+							onclick={() => (e!.goals.splice(goal!, 1), (goal = null))}
+							aria-label="Remove"
+						>✕</button>
 					</div>
-					<div class="row small">
-						<span>
-							{#if g.kind === 'debt'}{sek(c.now)} owed, goal {sek(g.target)}{:else}{sek(c.now)} of {sek(g.target)}{g.kind === 'dividends' ? ' a year' : ''}{/if}
-						</span>
-						<span class="muted saved">{Math.floor(progress(g, c.now) * 100)}%</span>
-					</div>
-					<div class="bar"><div style:width="{progress(g, c.now) * 100}%"></div></div>
-					<p>
-						{#if c.reached === 0}
-							<span class="ok">Reached</span>
-						{:else if c.reached}
-							Expected <strong>{monthName(c.reached)}</strong> <span class="muted">· in {span(c.reached)}</span>
-						{:else}
-							<span class="no">Not within 50 years</span> <span class="muted small">at this saving and return</span>
-						{/if}
+					<p class="muted small">
+						Counts {g.accounts?.length ? 'the accounts ticked' : g.kind === 'debt' ? 'all loans' : 'all accounts'}.
+						Tick some to count only those.
 					</p>
-					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Projection">
-						<line class="target" x1="0" x2="300" y1={c.target} y2={c.target} />
-						<polyline points={c.line} />
-						{#if c.dot}<line class="when" x1={c.dot} x2={c.dot} y1="0" y2="100" />{/if}
-					</svg>
-					<div class="row muted small"><span>Today</span><span class="saved">{monthName(c.months)}</span></div>
+					<div class="picks">
+						{#each [...new Set(e.accounts.filter((a) => g.kind !== 'debt' || a.kind === 'loan').map((a) => a.name))] as n}
+							<label class="inline">
+								<input
+									type="checkbox"
+									checked={g.accounts?.includes(n) ?? false}
+									onchange={(ev) => {
+										const on = (ev.currentTarget as HTMLInputElement).checked;
+										g.accounts = on ? [...(g.accounts ?? []), n] : (g.accounts ?? []).filter((x) => x !== n);
+										if (g.kind === 'debt') g.start = plan(g, e!).now;
+									}}
+								/>
+								{n}
+							</label>
+						{/each}
+					</div>
 				</div>
-			{/each}
-			<button type="button" class="ghost" onclick={() => e!.goals.push({ name: '', kind: 'investments', target: 100_000 })}>
-				Add a goal
-			</button>
+			{:else}
+				<div class="card stack">
+					{#each e.goals as g, i (i)}
+						{@const p = plan(g, e)}
+						<button type="button" class="option goal" onclick={() => (goal = i)}>
+							<span class="row">
+								<span>{label(g)}</span>
+								<span class="muted small saved">
+									{Math.floor(progress(g, p.now) * 100)}% ·
+									{p.reached === 0 ? 'reached' : p.reached === null ? 'not in 50 years' : monthName(p.reached)}
+								</span>
+							</span>
+							<span class="bar thin"><span style:width="{progress(g, p.now) * 100}%"></span></span>
+						</button>
+					{:else}
+						<p class="muted">No goals yet. Add one, like Avanza at 100 000 kr or debt free.</p>
+					{/each}
+					<button
+						type="button"
+						class="ghost"
+						onclick={() => {
+							e!.goals.push({ name: '', kind: 'investments', target: 100_000 });
+							goal = e!.goals.length - 1;
+						}}
+					>
+						Add a goal
+					</button>
+				</div>
+				<div class="card stack">
+					<h2>Assumptions</h2>
+					<div class="grid">
+						<label>Yearly return (%) <input type="number" min="-50" max="100" step="any" bind:value={e.growth.return_pct} /></label>
+						<label>Dividend yield (%) <input type="number" min="0" max="100" step="any" bind:value={e.growth.dividend_pct} /></label>
+					</div>
+					<p class="muted small">
+						The return grows Investments and Pension accounts, with dividends reinvested. Other accounts grow only by
+						their monthly saving, and loans shrink by their monthly payoff. Dividends a year are your investments
+						times the yield.
+					</p>
+				</div>
+			{/if}
+		{:else if tab === 'What if'}
+			<div class="card stack">
+				<h2>What if</h2>
+				<label>
+					<span class="row">Extra invested each month <span class="saved">{sek(w.extra)}</span></span>
+					<input type="range" min="0" max="20000" step="250" bind:value={w.extra} />
+				</label>
+				<label>
+					<span class="row">Yearly return <span class="saved">{w.return_pct}%</span></span>
+					<input type="range" min="0" max="15" step="0.5" bind:value={w.return_pct} />
+				</label>
+				<label>
+					<span class="row">Dividend yield <span class="saved">{w.dividend_pct}%</span></span>
+					<input type="range" min="0" max="8" step="0.25" bind:value={w.dividend_pct} />
+				</label>
+				<button type="button" class="ghost" onclick={() => (w = { extra: 0, ...e!.growth })}>Reset</button>
+				<p class="muted small">Nothing here is saved. The extra goes into investments, so it doesn't pay off loans.</p>
+			</div>
+			<div class="card stack">
+				{#each e.goals as g}
+					{@const now = plan(g, e).reached}
+					{@const alt = plan(g, e, w, w.extra).reached}
+					<div class="row">
+						<span>{label(g)}</span>
+						<span class="saved num">
+							{alt === 0 ? 'Reached' : alt === null ? 'Not in 50 years' : monthName(alt)}
+							{#if now !== null && alt !== null && now !== alt}
+								<span class="small" class:ok={alt < now} class:no={alt > now}>
+									{span(Math.abs(now - alt))} {alt < now ? 'sooner' : 'later'}
+								</span>
+							{/if}
+						</span>
+					</div>
+				{:else}
+					<p class="muted">Add goals on the Goals tab to see how these change them.</p>
+				{/each}
+			</div>
+			<div class="card stack">
+				<h2>Compared with Avanza savers</h2>
+				<label class="inline small">
+					Born <input class="short" type="number" min="1900" max="2100" bind:value={e.born} aria-label="Birth year" />
+				</label>
+				{#if e.born}
+					{@const inv = project({ name: '', kind: 'investments', target: Infinity }, withExtra(e, w.extra), w).points}
+					<div class="ages">
+						<span class="muted small">Age</span><span class="muted small num">You</span>
+						<span class="muted small num">Median</span><span class="muted small num">Average</span>
+						{#each AVANZA_BY_AGE as a}
+							{@const m = (e.born + a.age - new Date().getFullYear()) * 12}
+							{#if m >= -11 && m <= 600}
+								{@const you = inv[Math.max(0, m)]}
+								<span>{a.age}</span>
+								<span class="num" class:ok={you >= a.median}>{sek(you)}</span>
+								<span class="num">{sek(a.median)}</span><span class="num">{sek(a.mean)}</span>
+							{/if}
+						{/each}
+					</div>
+					<p class="muted small">
+						"You" is your investments, projected with the numbers above. Median and average are what Avanza's
+						customers of that age held there in October 2021. Sweden has no public statistics for total net
+						worth by age since 2007, so this compares investments only.
+					</p>
+				{/if}
+			</div>
 		{:else if tab === 'Subscriptions'}
 			<div class="card stack">
 				<p class="muted small">Subscriptions cost</p>
@@ -349,6 +546,7 @@
 		border-bottom: 2px solid transparent;
 		border-radius: 0;
 		padding: 0.6rem 0.8rem;
+		white-space: nowrap;
 	}
 	.tab.on {
 		color: var(--text);
@@ -473,6 +671,55 @@
 	}
 	.when {
 		stroke: var(--good);
+	}
+	.split {
+		display: flex;
+		height: 0.9rem;
+		border-radius: 999px;
+		overflow: hidden;
+		gap: 2px;
+	}
+	.dot {
+		display: inline-block;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		margin-right: 0.45rem;
+	}
+	.pct {
+		display: inline-block;
+		min-width: 2.6rem;
+	}
+	.bar.thin {
+		display: block;
+		height: 0.3rem;
+	}
+	.bar.thin > span {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+	}
+	.goal {
+		display: grid;
+		gap: 0.4rem;
+	}
+	.back {
+		justify-self: start;
+	}
+	.picks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1rem;
+	}
+	.ages {
+		display: grid;
+		grid-template-columns: auto repeat(3, minmax(0, 1fr));
+		gap: 0.25rem 0.5rem;
+		font-size: 0.85rem;
+	}
+	input[type='range'] {
+		width: 100%;
+		accent-color: var(--accent);
 	}
 	.ok {
 		color: var(--good);

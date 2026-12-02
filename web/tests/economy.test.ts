@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, netWorth, paydays, progress, project, rebase, span, type Account, type Goal, type Growth } from '../src/lib/economy.ts';
+import { current, netWorth, historyOf, paydays, pick, progress, project, rebase, record, span, type Account, type Economy, type Goal, type Growth } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -105,4 +105,32 @@ test('debt progress counts from what was owed when the goal was set', () => {
 	assert.equal(progress(goal, 0), 1);
 	assert.equal(progress({ ...goal, start: null }, 150), 0);
 	assert.equal(progress({ name: '', kind: 'investments', target: 200 }, 50), 0.25);
+});
+
+test('history keeps one note a month, the latest', () => {
+	const e = { accounts: [fund, cash], history: [], growth: zero } as unknown as Economy;
+	assert.equal(record(e, '2026-12-02'), true);
+	assert.equal(record(e, '2026-12-03'), false);
+	assert.equal(record(e, '2026-12-26'), true);
+	assert.equal(record(e, '2027-01-02'), true);
+	assert.deepEqual(
+		e.history.map((h) => [h.month, h.balances.Avanza]),
+		[
+			['2026-12', 52_000],
+			['2027-01', 52_000]
+		]
+	);
+	const dividends: Goal = { name: '', kind: 'dividends', target: 1 };
+	assert.deepEqual(historyOf(dividends, e).map((h) => h.value), [1560, 1560]);
+	const savings: Goal = { name: '', kind: 'net_worth', target: 1, accounts: ['Savings'] };
+	assert.deepEqual(historyOf(savings, e).map((h) => h.value), [31_000, 31_000]);
+});
+
+test('a goal counts the accounts it names, or else all of them', () => {
+	const goal: Goal = { name: '', kind: 'net_worth', target: 1e9, accounts: ['Savings', 'CSN'] };
+	assert.equal(project(goal, [fund, cash, loan], zero, '2026-12-02').points[0], 20_000);
+	assert.equal(project({ ...goal, accounts: [] }, [fund, cash, loan], zero, '2026-12-02').points[0], 70_000);
+	assert.deepEqual(pick({ ...goal, kind: 'debt', accounts: [] }, [fund, loan]), [loan]);
+	// Goals from before accounts could be chosen count investments.
+	assert.deepEqual(pick({ ...goal, kind: 'investments', accounts: [] }, [fund, cash]), [fund]);
 });

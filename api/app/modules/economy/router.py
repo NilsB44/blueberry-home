@@ -77,10 +77,13 @@ class Earned(BaseModel):
 
 class Goal(BaseModel):
     name: Annotated[str, Field(max_length=60)] = ""
-    # net_worth and investments are balances in SEK; dividends is SEK a year; debt is what is
-    # owed on all loans, reached at or below the target.
+    # net_worth: what the chosen accounts are worth, loans taken off; dividends: SEK a year from
+    # them; debt: what is owed on the chosen loans, reached at or below the target.
+    # investments: from before accounts could be chosen.
     kind: Literal["net_worth", "investments", "dividends", "debt"]
     target: Positive
+    # Account names. Empty: all accounts (all loans, for a debt goal).
+    accounts: list[Name] = Field(default_factory=list, max_length=100)
     # What was owed when a debt goal was set, to measure progress from.
     start: Positive | None = None
 
@@ -92,6 +95,14 @@ class Growth(BaseModel):
     dividend_pct: float = Field(default=3, ge=0, le=100)
 
 
+class Snapshot(BaseModel):
+    """One month's balances, noted by the web app, for each goal's history."""
+
+    month: Annotated[str, Field(pattern=r"^\d{4}-\d{2}$")]
+    # Each account's value by name; a loan's is what is owed.
+    balances: dict[Name, Amount] = Field(default_factory=dict, max_length=100)
+
+
 class Economy(BaseModel):
     accounts: list[Account] = Field(default_factory=list, max_length=100)
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=200)
@@ -101,6 +112,10 @@ class Economy(BaseModel):
     earned: Earned = Field(default_factory=Earned)
     goals: list[Goal] = Field(default_factory=list, max_length=50)
     growth: Growth = Field(default_factory=Growth)
+    # One a month, 50 years.
+    history: list[Snapshot] = Field(default_factory=list, max_length=600)
+    # To compare with others the same age.
+    born: int | None = Field(default=None, ge=1900, le=2100)
 
 
 @router.get("")
