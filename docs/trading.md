@@ -77,3 +77,12 @@ A holding can also alert you: "Alert at ±10% in 7 days" pushes to the ntfy topi
 price moved at least that much since the last price 7 days earlier, checked after each evening's
 prices. That holding then stays quiet for those 7 days. These alerts also show in the trading
 page's history.
+
+## Electricity
+
+The **Costs** page shows today's and tomorrow's spot prices for `HUB_ELECTRICITY_ZONE` (SE3 by
+default) from [elprisetjustnu.se](https://www.elprisetjustnu.se) (free, no key; tomorrow's come
+around 13:00). Each evening the day's average is stored, and the Pi's power is priced from the
+last 30 days' average: an estimated 7 W around the clock plus tax, grid fee and VAT, set in
+`web/src/routes/costs/+page.svelte`. The earn apps card then says how much they must make a month
+to cover it.

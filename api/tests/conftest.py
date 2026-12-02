@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.main import app
 from app.modules.economy import prices as holding_prices
+from app.modules.electricity import prices as electricity
 from app.modules.network import monitor as network_monitor
 from app.modules.security import tracker
 from app.modules.trading import watcher as trading_watcher
@@ -27,6 +28,7 @@ def _no_background_checks(monkeypatch):
     network_monitor.state.reset()
     trading_watcher.state.reset()
     holding_prices.state.error = ""
+    electricity.clear()
     lockout.clear()
     yield
     get_settings.cache_clear()

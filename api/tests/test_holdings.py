@@ -29,6 +29,8 @@ class FakeIg:
         self.requests = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.elprisetjustnu.se":
+            return httpx.Response(404)
         if request.url.path.endswith("/session"):
             return httpx.Response(200, headers={"CST": "c", "X-SECURITY-TOKEN": "t"}, json={})
         self.requests += 1
@@ -121,7 +123,7 @@ def test_the_evening_check_runs_once_a_day(admin_client, ig):
     assert ig.requests == 2
 
 
-def test_no_holdings_means_no_request(admin_client, ig):
+def test_no_holdings_means_no_ig_request(admin_client, ig):
     with watcher.make_client() as client:
         prices.tick(client, datetime(2026, 12, 2, 21, 30, tzinfo=UTC))
     assert ig.requests == 0
