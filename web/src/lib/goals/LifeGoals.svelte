@@ -31,7 +31,7 @@
 	let steps = $state(false);
 
 	const sorted = $derived(
-		goals.map((g, i) => ({ g, i })).sort((a, b) => lifeProgress(b.g) - lifeProgress(a.g))
+		goals.map((g, i) => ({ g, i })).filter(({ g }) => !g.completed).sort((a, b) => lifeProgress(b.g) - lifeProgress(a.g))
 	);
 	const icon = (g: LifeGoal) => AREAS.find((a) => a.id === g.area)?.icon ?? '⭐';
 	const count = (g: LifeGoal) =>

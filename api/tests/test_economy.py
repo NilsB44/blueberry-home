@@ -89,10 +89,13 @@ def test_goals_round_trip_with_default_growth(admin_client):
             "target": 100000,
             "accounts": ["Avanza"],
             "start": None,
+            "completed": None,
         },
         {"name": "", "kind": "dividends", "target": 1000, "accounts": [], "start": None},
         {"name": "Debt free", "kind": "debt", "target": 0, "accounts": [], "start": 250000},
     ]
+    goals[1]["completed"] = None
+    goals[2]["completed"] = "2026-11-30"
     admin_client.put("/api/economy", json={"goals": goals, "growth": {"return_pct": 5}})
     e = admin_client.get("/api/economy").json()
     assert e["goals"] == goals
@@ -139,6 +142,7 @@ def test_life_goals_round_trip(admin_client):
         "deadline": "2026-12-31",
         "goodreads": False,
         "seen": None,
+        "completed": None,
     }
     spanish = books | {
         "name": "Spanish",

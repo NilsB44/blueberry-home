@@ -52,7 +52,8 @@ export type Earned = { earnapp: number; honeygain: number };
 export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';
 // accounts: the names of the accounts it counts; empty for the kind's default (see pick).
 // start: its value when it was set, to measure progress from (for debts and balances below zero).
-export type Goal = { name: string; kind: GoalKind; target: number; accounts?: string[]; start?: number | null };
+// completed: the day it first reached its target (YYYY-MM-DD); it then shows under Completed.
+export type Goal = { name: string; kind: GoalKind; target: number; accounts?: string[]; start?: number | null; completed?: string | null };
 // The assumptions every goal is projected with, in % a year.
 export type Growth = { return_pct: number; dividend_pct: number };
 // One month's totals, noted when the page is opened, for each goal's history.
@@ -111,6 +112,8 @@ export type LifeGoal = {
 	// done is the books on the Goodreads read shelf that aren't in seen (the shelf when first counted).
 	goodreads?: boolean;
 	seen?: string[] | null;
+	// The day it was first done; it then shows under Completed.
+	completed?: string | null;
 };
 
 /** Counts a Goodreads goal from the read shelf's titles: the books added since it was set. */
@@ -572,3 +575,10 @@ export function plan(goal: Goal, e: Economy, growth = e.growth, extra = 0) {
 }
 
 export const unit = (g: Goal) => (g.kind === 'dividends' ? ' a year' : '');
+
+/** Marks the goals that have just reached 100% as completed today, so they move to Completed. */
+export function complete(e: Economy, today = isoDate()) {
+	for (const g of e.goals)
+		if (!g.completed && progress(g, project(g, e.accounts, e.growth, today).points[0]) >= 1) g.completed = today;
+	for (const g of e.life) if (!g.completed && lifeProgress(g) >= 1) g.completed = today;
+}
