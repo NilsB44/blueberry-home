@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -291,4 +291,9 @@ test('an icon typed as a website shows its logo; an emoji stays an emoji', () =>
 	assert.equal(logoDomain('📈'), null);
 	assert.equal(logoDomain('localhost'), null);
 	assert.equal(logoDomain(null), null);
+});
+
+test('a trend line fits its own range, negative values too', () => {
+	assert.equal(trend([-300, -200, -100]), '0,95 150,50 300,5');
+	assert.equal(trend([5, 5]), '0,95 300,95');
 });

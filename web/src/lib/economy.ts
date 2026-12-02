@@ -463,6 +463,14 @@ export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 	return changed;
 }
 
+/** A line through points spread over 300 wide and 100 high, fitted to their own range so small
+ * changes show, negative values too. */
+export function trend(points: number[]) {
+	const lo = Math.min(...points);
+	const span = Math.max(...points) - lo || 1;
+	return points.map((v, i) => `${(i / Math.max(1, points.length - 1)) * 300},${95 - ((v - lo) / span) * 90}`).join(' ');
+}
+
 /** A line through points spread over 300 wide and 100 high, the target's height, and the scale. */
 export function chart(points: number[], target: number, months: number) {
 	const top = Math.max(target, ...points) * 1.05 || 1;

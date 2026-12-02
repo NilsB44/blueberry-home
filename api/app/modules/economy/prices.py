@@ -126,6 +126,18 @@ def last_close(client: httpx.Client, epic: str) -> float | None:
     return None
 
 
+def last_traded(snap: dict) -> float | None:
+    """The last price, worked out from the day's change, for a closed share whose snapshot has
+    no bid and offer and whose price history the account may not read (IG answers
+    unauthorised.access.to.equity.exception without a share data subscription).
+    The change is from the previous close: last = previous close + change."""
+    change, pct = snap.get("netChange"), snap.get("percentageChange")
+    if change is not None and pct:
+        return change + change * 100 / pct
+    high, low = snap.get("high"), snap.get("low")
+    return (high + low) / 2 if high is not None and low is not None else None
+
+
 def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float], list[str]]:
     """The middle of IG's bid and offer per market (the last one when a market is closed), and
     in words why IG gave none for the others."""
@@ -141,7 +153,7 @@ def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float]
             continue
         if bid is not None and offer is not None:
             mids[epic] = (bid + offer) / 2
-        elif (close := last_close(client, epic)) is not None:
+        elif (close := last_close(client, epic) or last_traded(snap)) is not None:
             mids[epic] = close
         else:
             status = snap.get("marketStatus") or "unknown"
