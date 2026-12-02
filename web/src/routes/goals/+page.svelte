@@ -2,12 +2,13 @@
 	import { page } from '$app/state';
 	import '#lib/economy.css';
 	import { useEconomy } from '#lib/economyStore.svelte.ts';
+	import Completed from '#lib/goals/Completed.svelte';
 	import LifeGoals from '#lib/goals/LifeGoals.svelte';
 	import MoneyGoals from '#lib/goals/MoneyGoals.svelte';
 	import WhatIf from '#lib/goals/WhatIf.svelte';
 	import { session } from '#lib/session.svelte.ts';
 
-	const TABS = ['Life', 'Money', 'What if'] as const;
+	const TABS = ['Life', 'Money', 'What if', 'Completed'] as const;
 	// ?tab=money opens on the money goals, as the economy page links here.
 	let tab = $state<(typeof TABS)[number]>(page.url.searchParams.get('tab') === 'money' ? 'Money' : 'Life');
 	const eco = useEconomy();
@@ -31,6 +32,8 @@
 			<LifeGoals e={eco.e} />
 		{:else if tab === 'Money'}
 			<MoneyGoals e={eco.e} />
+		{:else if tab === 'Completed'}
+			<Completed e={eco.e} />
 		{:else}
 			<WhatIf e={eco.e} />
 		{/if}

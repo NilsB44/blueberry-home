@@ -104,6 +104,8 @@ class Goal(BaseModel):
     accounts: list[Name] = Field(default_factory=list, max_length=100)
     # Its value when it was set, to measure progress from (a balance can start below zero).
     start: Amount | None = None
+    # The day it first reached its target; it then shows under Completed.
+    completed: date | None = None
 
 
 class Growth(BaseModel):
@@ -175,6 +177,8 @@ class LifeGoal(BaseModel):
     seen: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=1000)
     added: date
     deadline: date | None = None
+    # The day it was first done; it then shows under Completed.
+    completed: date | None = None
 
 
 class Economy(BaseModel):
