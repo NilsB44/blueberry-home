@@ -15,6 +15,7 @@ from app.modules.earn.router import router as earn_router
 from app.modules.economy import prices as holding_prices
 from app.modules.economy.router import router as economy_router
 from app.modules.electricity.router import router as electricity_router
+from app.modules.files import project_docs
 from app.modules.files.router import router as files_router
 from app.modules.home.router import router as home_router
 from app.modules.network import monitor as network_monitor
@@ -31,6 +32,7 @@ from app.modules.trading.router import router as trading_router
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    project_docs.sync()
     settings = get_settings()
     tasks = []
     if settings.security_schedule:

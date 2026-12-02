@@ -13,6 +13,8 @@ WORKDIR /srv
 COPY api/pyproject.toml ./
 COPY api/app ./app
 COPY api/content ./content
+# Copied into the owner's My files/Project on start (app/modules/files/project_docs.py).
+COPY README.md MILESTONES.md docs/ ./project-docs/
 RUN pip install --no-cache-dir .
 COPY --from=engine /src/target/release/poker-engine /usr/local/bin/poker-engine
 
