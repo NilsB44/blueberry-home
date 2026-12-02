@@ -172,6 +172,16 @@ The step-by-step plan (hardware, phases, watering safety) is the hub's **Plants*
 20. **Local AI assistant (optional):** **Ollama** with a small model (e.g. a 1–3B parameter model) runs on the Pi 5 8 GB at a slow but usable speed. Uses: explain a French grammar error, generate example sentences, summarise notes. Treat it as a nice-to-have; keep core features working without it.
 21. **Household board:** shared shopping list, chores, calendar, if you live with others.
 
+### Dating
+The **Dating** page (owner-only) has imports, rates, dates and match rate per profile version.
+
+22. **Local AI on your own data (nice to have):** a small model on the Pi (Ollama, item 20) reads
+    the page's daily counts, dates and profile versions and writes a plain summary: what changed
+    when the match rate moved, which photo order did best, when you swipe best. A small vision
+    model could add notes on your own photos (lighting, framing, whether you're smiling), but on
+    a Pi that is slow and says less than real match rates, so it comes after the text summary.
+    Everything stays on the Pi; nothing is sent to a cloud service.
+
 ---
 
 ## 6. Poker roadmap beyond pre-flop
