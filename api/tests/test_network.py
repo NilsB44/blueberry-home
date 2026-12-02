@@ -361,3 +361,10 @@ def test_update_now_is_only_for_the_owner(admin_client):
     admin_client.post("/api/auth/device")
     assert admin_client.post("/api/network/update").status_code == 403
     assert not (get_settings().deploy_log_path.parent / "update-requested").exists()
+
+
+def test_scan_file_is_private_to_the_hub(tmp_path):
+    out = tmp_path / "api" / "network-scan.json"
+    scanner.write({"devices": []}, out)
+    assert json.loads(out.read_text()) == {"devices": []}
+    assert out.stat().st_mode & 0o777 == 0o600

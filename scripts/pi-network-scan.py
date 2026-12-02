@@ -132,7 +132,12 @@ def write(report: dict, output: Path) -> None:
     fd, tmp = tempfile.mkstemp(dir=output.parent, prefix=".network-scan.")
     with os.fdopen(fd, "w") as f:
         json.dump(report, f, indent=1)
-    os.chmod(tmp, 0o644)
+    # Readable only by the owner of the hub's data folder (the hub's app user): the list of
+    # devices on the Wi-Fi is private.
+    folder = output.parent.stat()
+    if os.geteuid() == 0:
+        os.chown(tmp, folder.st_uid, folder.st_gid)
+    os.chmod(tmp, 0o600)
     os.replace(tmp, output)
 
 
