@@ -103,8 +103,8 @@ Three parts, all reporting to the Security page or your inbox:
 | Part | Runs | Looks at |
 |---|---|---|
 | The hub | Sunday 04:00 (inside the API) | Who counts as home, away access, refused visitors, wrong passwords, new devices, secure cookies, known vulnerabilities in the API's Python packages (osv.dev) |
-| The Pi | Sunday 03:00 (systemd timer) | Open ports, SSH settings, failed SSH logins, firewall, pending security updates and reboots, Tailscale Funnel, how old the container images are |
-| GitHub | Monday 05:00 (Actions) | `pip-audit`, `npm audit` and `cargo audit` over everything the hub is built from. GitHub emails you if it fails |
+| The Pi | Sunday 03:00 (systemd timer) | Open ports, SSH settings, failed SSH logins, firewall, pending security updates and reboots, Tailscale Funnel, how old the container images are, and that `.env`, `data/`, your files and any database copies in the home folder can't be read by other accounts |
+| GitHub | Monday 05:00 (Actions) | `pip-audit`, `npm audit` and `cargo audit` over everything the hub is built from, and a privacy scan of the (public) repository: gitleaks over the whole history for keys and passwords, plus real email addresses, phone numbers and personal numbers in the files. GitHub emails you if it fails |
 
 "Run the check now" on the Security page re-runs the hub part immediately and re-reads the Pi's
 latest report.
@@ -130,6 +130,7 @@ by hand: `sudo systemctl start hub-security-check`.
 | Known vulnerabilities | A package the hub uses has a published flaw | `scripts/update-hub.sh`; if it stays red, the fix isn't released yet |
 | Container images | Images over a month old | `scripts/update-hub.sh` |
 | Tailscale | Funnel is on | `sudo tailscale funnel reset` |
+| Private data | Other accounts on the Pi can read your data or keys | `chmod o-rwx` on each listed path, e.g. `chmod o-rwx ~/hub/.env ~/hub/data` |
 
 ## Keeping it up to date
 

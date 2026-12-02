@@ -112,9 +112,9 @@ def test_docker_log_lines_without_newlines_are_split():
 def test_log_tail_hides_account_details():
     lines = pi.log_tail(
         "login as nils.b+pi@example.com failed\n"
-        "args: -email=a@b.se -password=hunter2 -device-name=hub\n"
+        "args: -email=a@example.com -password=hunter2 -device-name=hub\n"
         "Token: abc123 ok\n"
-        "honeygain -email=a@b.se -pass=hunter2"
+        "honeygain -email=a@example.com -pass=hunter2"
     )
     assert lines == [
         "login as [email] failed",

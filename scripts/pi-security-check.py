@@ -28,6 +28,9 @@ EXPECTED_TCP_PORTS = {22, 80, 443}
 PIHOLE_TCP_PORTS = {53, 8080}
 VPN_NETWORKS = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
 IMAGE_MAX_AGE_DAYS = 30
+HUB_DIR = Path(__file__).resolve().parents[1]
+# Copies of the database or .env, wherever someone might have left one.
+COPY_PATTERNS = ("*.db", "*.db.*", "*.sqlite", "*.sqlite3", ".env*", "*.env")
 
 
 def run(*cmd: str, timeout: int = 60) -> subprocess.CompletedProcess | None:
@@ -329,6 +332,54 @@ def check_images(now: datetime) -> dict:
     return check("images", title, "ok", "The hub's images were built in the last month.")
 
 
+def files_path(env_text: str, hub_dir: Path) -> Path:
+    """Where the Files module stores uploads: HUB_FILES_PATH in .env, as compose.yml reads it."""
+    for line in env_text.splitlines():
+        key, _, value = line.strip().partition("=")
+        value = value.strip().strip("'\"")
+        if key.strip() == "HUB_FILES_PATH" and value:
+            return hub_dir / value
+    return hub_dir / "data" / "files"
+
+
+def readable_by_others(paths) -> list[Path]:
+    """Paths any account on the Pi can read (or list), not only their owner and group."""
+    found = []
+    for path in dict.fromkeys(paths):
+        try:
+            if path.name.endswith(".example") or not path.stat().st_mode & 0o007:
+                continue
+        except OSError:
+            continue
+        found.append(path)
+    return found
+
+
+def check_private_data(hub_dir: Path = HUB_DIR) -> dict:
+    title = "Private data"
+    env = hub_dir / ".env"
+    try:
+        env_text = env.read_text(errors="replace")
+    except OSError:
+        env_text = ""
+    paths = [env, hub_dir / "data", files_path(env_text, hub_dir)]
+    for folder in (hub_dir, hub_dir.parent):
+        paths += [p for pattern in COPY_PATTERNS for p in sorted(folder.glob(pattern))]
+    exposed = readable_by_others(paths)
+    if exposed:
+        return check(
+            "private-data",
+            title,
+            "warn",
+            "Other accounts on the Pi can read what you put in the hub or its keys. Fix: "
+            "chmod o-rwx on each path below (e.g. chmod o-rwx ~/hub/.env ~/hub/data).",
+            exposed,
+        )
+    return check(
+        "private-data", title, "ok", ".env, the database and your files are private to you."
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", required=True, type=Path)
@@ -345,6 +396,7 @@ def main() -> None:
             check_updates(),
             check_tailscale(),
             check_images(now),
+            check_private_data(),
         ],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
