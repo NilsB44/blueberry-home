@@ -245,8 +245,10 @@ def check_prices(user: OwnerUser, db: DbSession) -> PriceHistory:
         with ig.make_client() as client:
             prices.check_now(client, db)
     except ig.IgError as e:
+        log.warning("Price check for holdings failed: %s", e)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
     except (httpx.HTTPError, ValueError) as e:
+        log.warning("Price check for holdings couldn't reach IG: %r", e)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach IG") from e
     return get_prices(user, db)
 

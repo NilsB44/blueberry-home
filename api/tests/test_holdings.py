@@ -41,7 +41,11 @@ class FakeIg:
                 "marketDetails": [
                     {
                         "instrument": {"epic": e},
-                        "snapshot": {"bid": self.quotes[e][0], "offer": self.quotes[e][1]},
+                        "snapshot": {
+                            "bid": self.quotes[e][0],
+                            "offer": self.quotes[e][1],
+                            "marketStatus": "EDITS_ONLY",
+                        },
                     }
                     for e in asked
                     if e in self.quotes
@@ -155,3 +159,21 @@ def test_a_big_move_pushes_once_within_its_days(admin_client, ig, monkeypatch):
     # Compared with the last price 7 days back: the 8th's 90,000.
     evening(16, 70_000)
     assert [a.title for a in pushes] == ["Bitcoin up 12.5%", "Bitcoin down 22.2%"]
+
+
+def test_a_market_without_a_price_is_named_in_the_error(admin_client, ig):
+    admin_client.put("/api/economy", json=HOLDINGS)
+    del ig.quotes[BTC]
+    r = admin_client.post("/api/economy/prices/check").json()
+    # The others are still stored.
+    assert r["prices"][BTC] == {} and r["prices"][VOLVO]
+    assert r["error"] == f"IG didn't answer for {BTC}"
+
+    # IG knows the market but has no price, e.g. for a share without the data subscription.
+    ig.quotes[BTC] = (None, None)
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert r["error"] == f"IG has no price for {BTC} (market EDITS_ONLY)"
+
+    # Fixed: the next check clears the error.
+    ig.quotes[BTC] = (90_000.0, 90_100.0)
+    assert admin_client.post("/api/economy/prices/check").json()["error"] == ""
