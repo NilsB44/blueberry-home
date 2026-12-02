@@ -3,12 +3,12 @@ login. Once a day after the markets close, one request for every market a holdin
 app turns them into values and gains in SEK. A holding can also ask for an ntfy push when its
 price moves a lot, which shows among the trading page's alerts too.
 
-A background task like the Honeygain reminder: it wakes every minute and checks once a day."""
+A background task like the Honeygain reminder: it wakes every minute and checks at set times."""
 
 import asyncio
 import json
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -27,8 +27,9 @@ log = logging.getLogger(__name__)
 CHECKED_KEY = "prices_checked"
 # The day each holding's move alert last went out, by holding name.
 MOVED_KEY = "prices_move_alerted"
-# After Stockholm (17:30) and New York (22:00 Swedish time) have closed.
-CHECK_HOUR = 22
+# Swedish time: after Stockholm opens, after New York opens, and after each closes (17:30 and
+# 22:00). Each check replaces the day's price, so a closed market keeps its last one.
+CHECK_TIMES = (time(9, 30), time(16, 0), time(17, 45), time(22, 15))
 WAKE_SECONDS = 60
 # IG takes up to 50 markets in one request.
 MAX_MARKETS = 50
@@ -188,14 +189,16 @@ def check_now(client: httpx.Client, session: Session) -> int:
 
 
 def tick(client: httpx.Client, now: datetime) -> None:
-    """Today's check once the hour has come, unless it already ran today: the day's average
+    """The latest check time that has come, unless it already ran: the day's average
     electricity price, then the holdings' prices if IG is set up."""
     local = now.astimezone(ZoneInfo(get_settings().timezone))
-    if local.hour < CHECK_HOUR:
+    passed = [t for t in CHECK_TIMES if t <= local.time()]
+    if not passed:
         return
+    slot = f"{local.date().isoformat()} {passed[-1]:%H:%M}"
     with Session(get_engine()) as session:
         done = session.get(HubSetting, CHECKED_KEY) or HubSetting(key=CHECKED_KEY)
-        if done.value == local.date().isoformat():
+        if done.value == slot:
             return
         try:
             electricity.store_average(client, session, local.date())
@@ -208,7 +211,7 @@ def tick(client: httpx.Client, now: datetime) -> None:
                 log.warning("Price check for holdings failed: %s", e)
                 state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."
                 return  # Tried again on the next wake.
-        done.value = local.date().isoformat()
+        done.value = slot
         done.changed_at = now
         session.add(done)
         session.commit()

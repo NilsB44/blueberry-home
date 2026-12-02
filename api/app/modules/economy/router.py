@@ -122,6 +122,9 @@ class Holding(BaseModel):
     name: Name
     # IG's id for the market, found with the trading page's market search.
     epic: Epic
+    # The names IG shows for the market and the currency market, as picked in the search.
+    market_name: Annotated[str, Field(max_length=100)] = ""
+    fx_name: Annotated[str, Field(max_length=100)] = ""
     quantity: Amount
     # What was paid for all of it, in SEK, for the gain.
     cost: Positive = 0

@@ -373,7 +373,7 @@
 					<div class="row muted small"><span>{hist[0].day}</span><span class="saved">{hist.at(-1)!.day}</span></div>
 				{/if}
 				<p class="muted small">
-					Priced from IG every evening at 22, after Stockholm and New York close; the dashed line is what you paid.
+					Priced from IG at 09:30, 16:00, 17:45 and 22:15, around Stockholm and New York opening and closing; a closed market keeps its last price. The dashed line is what you paid.
 					{#if !eco.ph.ig_configured}Set up IG first (see the trading page's guide).{/if}
 				</p>
 				{#if eco.ph.error}<p class="error">{eco.ph.error}</p>{/if}
@@ -407,15 +407,21 @@
 					</div>
 					<div class="stack small">
 						<div class="row">
-							<span>IG market: <strong>{d.epic || 'not picked yet'}</strong></span>
+							<span>
+								IG market: <strong>{d.market_name || d.epic || 'not picked yet'}</strong>
+								{#if d.market_name}<span class="muted">· {d.epic}</span>{/if}
+							</span>
 							<button type="button" class="ghost saved" onclick={() => ((finding = 'epic'), (term = d.name), (found = []))}>
 								Find market
 							</button>
 						</div>
 						<span class="muted">Where its daily price comes from. Search for it by name.</span>
 						<div class="row">
-							<span>Priced in: <strong>{d.fx_epic || 'SEK'}</strong></span>
-							{#if d.fx_epic}<button type="button" class="ghost saved" onclick={() => (d.fx_epic = '')}>Use SEK</button>{/if}
+							<span>
+								Priced in: <strong>{d.fx_epic ? d.fx_name || d.fx_epic : 'SEK'}</strong>
+								{#if d.fx_epic && d.fx_name}<span class="muted">· {d.fx_epic}</span>{/if}
+							</span>
+							{#if d.fx_epic}<button type="button" class="ghost saved" onclick={() => ((d.fx_epic = ''), (d.fx_name = ''))}>Use SEK</button>{/if}
 							<button
 								type="button"
 								class="ghost"
@@ -434,7 +440,11 @@
 							<button type="button" class="ghost" onclick={() => (finding = null)}>Cancel</button>
 						</form>
 						{#each found as m (m.epic)}
-							<button type="button" class="ghost" onclick={() => ((d[finding!] = m.epic), (finding = null), (found = []))}>
+							<button type="button" class="ghost" onclick={() => {
+									d[finding!] = m.epic;
+									d[finding === 'epic' ? 'market_name' : 'fx_name'] = m.name;
+									(finding = null), (found = []);
+								}}>
 								{m.name} <span class="muted small">{m.type} · {m.epic}</span>
 							</button>
 						{/each}
