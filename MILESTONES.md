@@ -58,3 +58,7 @@ Key moments in the project, oldest first. Add a line when something significant 
   job's schedule, last and next run, last error, and a Run now button that reuses the job's
   existing endpoint (Update now still only writes the trigger file). The Pi-side jobs (Wi-Fi scan,
   earn status, the Pi's own security check) are listed without a button, so no new host access.
+- 2026-12-03 Economy overview got a "Count property" checkbox (shown once a property account
+  exists), saved with the economy. Off leaves property accounts, like the home's estimated value,
+  out of the overview's net worth, its history line and the breakdown. Loans, including the
+  mortgage, still count; goals and Analysis are unchanged (goals pick their own accounts).

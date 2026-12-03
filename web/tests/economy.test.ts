@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -397,4 +397,17 @@ test('the dividend yield weighs each holding by its value, the rest of growing a
 	assert.equal(toLookUp(e.holdings, '2026-12-20').length, 0);
 	assert.equal(toLookUp(e.holdings, '2027-01-01').length, 1);
 	assert.equal(toLookUp([{ ...e.holdings[0], yahoo: 'VOLV-B.ST' }], '2026-12-20').length, 1);
+});
+
+test('the overview leaves property out only when it is turned off', () => {
+	const accounts = [
+		{ name: 'Home', kind: 'property', balance: 3000000 },
+		{ name: 'Mortgage', kind: 'loan', balance: 2000000 },
+		{ name: 'Avanza', kind: 'investment', balance: 100000 }
+	] as Account[];
+	const e = { accounts } as Economy;
+	assert.equal(netWorth(counted(e), '2026-12-03'), 1100000);
+	e.include_property = false;
+	assert.deepEqual(counted(e).map((a) => a.name), ['Mortgage', 'Avanza']);
+	assert.equal(netWorth(counted(e), '2026-12-03'), -1900000);
 });
