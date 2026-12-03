@@ -54,3 +54,7 @@ Key moments in the project, oldest first. Add a line when something significant 
   Sector and dividend yield come from Yahoo Finance once a month, Nils's choice over picking them
   by hand, accepting that Yahoo's unofficial endpoints may break. The goals' dividend yield is now
   the value-weighted yield of the holdings instead of a fixed 3%.
+- 2026-12-03 Network page renamed Monitoring and given an owner-only "Scheduled jobs" list: each
+  job's schedule, last and next run, last error, and a Run now button that reuses the job's
+  existing endpoint (Update now still only writes the trigger file). The Pi-side jobs (Wi-Fi scan,
+  earn status, the Pi's own security check) are listed without a button, so no new host access.

@@ -137,3 +137,14 @@ export function updateStatus(d: Deploys, now: number): UpdateStatus {
 	if (minutes > 30) return { state: 'stuck' };
 	return { state: 'running', progress: Math.min(minutes / UPDATE_MINUTES, 0.95) };
 }
+
+/** A scheduled job on the hub (GET /network/jobs, owner only). `run` is the endpoint that runs it now. */
+export type Job = {
+	id: string;
+	name: string;
+	schedule: string;
+	last_run: string | null;
+	error: string;
+	next_run: string | null;
+	run: string | null;
+};
