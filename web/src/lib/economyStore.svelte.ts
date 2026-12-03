@@ -12,6 +12,8 @@ export function useEconomy() {
 		e: null as Economy | null,
 		error: '',
 		saved: '',
+		// What the last Yahoo lookup found, in words, for the holdings tab.
+		looked: '',
 		ph: { prices: {}, ig_configured: true, error: '' } as PriceHistory,
 		// Accounts that holdings name take their value, which the save below then keeps.
 		async loadPrices(request: Promise<PriceHistory>) {
@@ -24,8 +26,11 @@ export function useEconomy() {
 		lookUp
 	});
 
-	async function lookUp(e: Economy) {
-		for (const h of toLookUp(e.holdings)) {
+	// all: every holding now, not only those not asked this month (the Look up now button).
+	async function lookUp(e: Economy, all = false) {
+		const asked = all ? e.holdings : toLookUp(e.holdings);
+		const failed: string[] = [];
+		for (const h of asked) {
 			try {
 				const f = await api<Found>('/economy/lookup', {
 					method: 'POST',
@@ -34,11 +39,15 @@ export function useEconomy() {
 				});
 				(h.found = { ...f, month: isoDate().slice(0, 7) }), (h.yahoo = f.symbol);
 			} catch (err) {
-				console.warn(`Yahoo lookup for ${h.name}:`, (err as Error).message);
+				failed.push(`${h.name}: ${(err as Error).message}`);
 				const none = { symbol: h.yahoo || '', name: '', type: '', sector: '', dividend_pct: 0 };
 				h.found = { ...(h.found ?? none), symbol: h.yahoo || h.found?.symbol || '', month: isoDate().slice(0, 7) };
 			}
 		}
+		if (asked.length)
+			s.looked = failed.length
+				? `Yahoo Finance answered for ${asked.length - failed.length} of ${asked.length}. ${failed.join(' ')}`
+				: `Yahoo Finance answered for all ${asked.length}.`;
 		const y = dividendYield(e, s.ph.prices);
 		if (y !== null && y !== e.growth.dividend_pct) e.growth.dividend_pct = y;
 	}

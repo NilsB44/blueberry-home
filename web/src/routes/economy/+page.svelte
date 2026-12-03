@@ -67,6 +67,14 @@
 		eco.lookUp(e!);
 	}
 
+	// Every holding's dividend and sector from Yahoo Finance now, rather than once a month.
+	let looking = $state(false);
+	async function lookUpNow() {
+		looking = true;
+		await eco.lookUp(e!, true);
+		looking = false;
+	}
+
 	// IG's market types that say what a holding is, for its type when the market is picked.
 	const IG_TYPE: Record<string, string> = { SHARES: 'Stock', INDICES: 'Index' };
 	// The market search for the draft's market or currency.
@@ -418,7 +426,15 @@
 					{#if !eco.ph.ig_configured}Set up IG first (see the trading page's guide).{/if}
 				</p>
 				{#if eco.ph.error}<p class="error">{eco.ph.error}</p>{/if}
-				<button type="button" class="ghost" disabled={busy || !e.holdings.length} onclick={checkPrices}>Check prices now</button>
+				<div class="row">
+					<button type="button" class="ghost" disabled={busy || !e.holdings.length} onclick={checkPrices}>Check prices now</button>
+					<button type="button" class="ghost" disabled={looking || !e.holdings.length} onclick={lookUpNow}>
+						{looking ? 'Looking up…' : 'Look up dividends now'}
+					</button>
+				</div>
+				<p class="muted small">
+					Dividends and sectors come from Yahoo Finance once a month by themselves. {eco.looked}
+				</p>
 			</div>
 			{#if draft}
 				{@const d = draft}
@@ -548,7 +564,16 @@
 						<p class="muted small">{account || 'No account'}</p>
 						{#each list as { h, i } (i)}
 							<div class="item">
-								<span class="grow">{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span></span>
+								<span class="grow">
+									{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span>
+									{#if h.found?.dividend_pct}
+										<br /><span class="muted small">
+											{h.found.dividend_pct}% dividend{values[i] !== null ? ` · about ${sek((values[i]! * h.found.dividend_pct) / 100)} a year` : ''}
+										</span>
+									{:else if h.found?.name}
+										<br /><span class="muted small">No dividend in the last year</span>
+									{/if}
+								</span>
 								<span class="small num">
 									{#if values[i] !== null}
 										{sek(values[i]!)}
