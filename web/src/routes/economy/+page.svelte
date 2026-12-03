@@ -255,7 +255,7 @@
 	{@const d = acct!.d}
 	<div class="stack edit">
 		<div class="grid">
-			<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Avanza or Mortgage" /></label>
+			<label>Name <input bind:value={d.name} maxlength="60" placeholder="Like Avanza, Mortgage or Apartment" /></label>
 			<label>
 				Kind
 				<select bind:value={d.kind}>
@@ -264,14 +264,17 @@
 			</label>
 			{@render iconField(d, KIND_ICON[d.kind])}
 			<label>
-				{d.kind === 'loan' ? 'Owed today (SEK)' : 'Balance today (SEK)'}
+				{d.kind === 'loan' ? 'Owed today (SEK)' : d.kind === 'property' ? 'Estimated value (SEK)' : 'Balance today (SEK)'}
 				<input type="number" step="any" bind:value={d.balance} />
+				{#if d.kind === 'property'}<span class="muted small">Type a new estimate whenever you have one.</span>{/if}
 			</label>
-			<label>
-				{d.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th (SEK)
-				<input type="number" min="0" step="any" bind:value={d.monthly} />
-				<span class="muted small">Added to the balance each month until you type a new balance.</span>
-			</label>
+			{#if d.kind !== 'property' || d.monthly}
+				<label>
+					{d.kind === 'loan' ? 'Paid off' : 'Saved'} on the 25th (SEK)
+					<input type="number" min="0" step="any" bind:value={d.monthly} />
+					<span class="muted small">Added to the balance each month until you type a new balance.</span>
+				</label>
+			{/if}
 		</div>
 		{#if d.kind !== 'loan'}
 			{@render tagFields(d, heldValue(e!, d.name, eco.ph.prices) !== null ? 'For the analysis tab, of the part its holdings don’t cover.' : 'For the analysis tab.')}
