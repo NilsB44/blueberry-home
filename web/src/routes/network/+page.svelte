@@ -10,6 +10,7 @@
 		UPDATE_MINUTES,
 		type Device,
 		type History,
+		type Job,
 		type Overview,
 		type SpeedTest
 	} from '#lib/network.ts';
@@ -21,6 +22,8 @@
 	let overview = $state<Overview | null>(null);
 	let history = $state<History | null>(null);
 	let devices = $state<Device[]>([]);
+	let jobs = $state<Job[]>([]);
+	let runningJob = $state<string | null>(null);
 	let error = $state('');
 	let testing = $state(false);
 	let editing = $state<string | null>(null);
@@ -40,6 +43,7 @@
 				api<History>(`/network/history?days=7`)
 			]);
 			if (admin) devices = await api<Device[]>('/network/devices');
+			if (owner) jobs = await api<Job[]>('/network/jobs');
 			error = '';
 		} catch (e) {
 			// The hub restarts during an update, so a missed refresh then is expected.
@@ -66,6 +70,20 @@
 			error = (e as Error).message;
 		} finally {
 			testing = false;
+		}
+	}
+
+	async function runJob(job: Job) {
+		if (job.id === 'update') return updateNow();
+		runningJob = job.id;
+		error = '';
+		try {
+			await api(job.run!, { method: 'POST' });
+			await load();
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			runningJob = null;
 		}
 	}
 
@@ -195,7 +213,7 @@
 {/snippet}
 
 <section>
-	<h1>Network</h1>
+	<h1>Monitoring</h1>
 	{#if error}<p class="error">{error}</p>{/if}
 
 	{#if overview}
@@ -411,6 +429,38 @@
 				🔒 {overview.refused_7d} visit{overview.refused_7d === 1 ? ' was' : 's were'} refused this week. See who on the Security page.
 			</a>
 		{/if}
+		{#if owner && jobs.length}
+			<div class="card stack">
+				<h2>Scheduled jobs</h2>
+				<ul class="jobs">
+					{#each jobs as job (job.id)}
+						<li>
+							<div>
+								<strong>{job.name}</strong>
+								<span class="muted small">{job.schedule}</span>
+								<span class="small">
+									Last: {job.last_run ? when(job.last_run) : 'not yet'}
+									· Next: {job.next_run ? when(job.next_run) : '–'}
+								</span>
+								{#if job.error}<span class="small error">{job.error}</span>{/if}
+							</div>
+							{#if job.run}
+								<button
+									disabled={runningJob !== null || (job.id === 'update' && updating)}
+									onclick={() => runJob(job)}
+								>
+									{runningJob === job.id ? 'Running…' : 'Run now'}
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="muted small">
+					The two every-5-minute jobs and the Pi's own security check run on the Pi itself, so they have no button.
+					The Honeygain button sends a test reminder.
+				</p>
+			</div>
+		{/if}
 	{:else if !error}
 		<p class="muted">Loading…</p>
 	{/if}
@@ -516,6 +566,23 @@
 	}
 	.done {
 		color: var(--good);
+	}
+	.jobs {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		width: 100%;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.jobs li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.jobs li > div {
+		display: grid;
 	}
 	.meter-row {
 		display: grid;

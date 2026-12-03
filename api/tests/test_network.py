@@ -368,3 +368,37 @@ def test_scan_file_is_private_to_the_hub(tmp_path):
     scanner.write({"devices": []}, out)
     assert json.loads(out.read_text()) == {"devices": []}
     assert out.stat().st_mode & 0o777 == 0o600
+
+
+def test_jobs_list_every_scheduled_job_for_the_owner(admin_client):
+    get_settings().deploy_log_path.write_text("2026-12-01T05:10:00+01:00 abc1234 Add a page\n")
+    listed = admin_client.get("/api/network/jobs").json()
+    by_id = {j["id"]: j for j in listed}
+    assert set(by_id) == {
+        "update",
+        "security",
+        "pi-security",
+        "prices",
+        "trading",
+        "speedtest",
+        "honeygain",
+        "network-scan",
+        "earn-status",
+    }
+    assert by_id["update"]["last_run"] is not None
+    assert by_id["update"]["run"] == "/network/update"
+    assert by_id["pi-security"]["last_run"] is None
+    assert by_id["pi-security"]["run"] is None
+    # Off until the owner turns them on, so nothing is coming.
+    assert by_id["trading"]["next_run"] is None
+    assert by_id["honeygain"]["next_run"] is None
+    now = datetime.now(UTC)
+    for j in listed:
+        if j["next_run"]:
+            assert datetime.fromisoformat(j["next_run"]) >= now - timedelta(seconds=5)
+
+
+def test_jobs_are_only_for_the_owner(admin_client):
+    admin_client.cookies.clear()
+    admin_client.post("/api/auth/device")
+    assert admin_client.get("/api/network/jobs").status_code == 403

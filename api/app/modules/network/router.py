@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.auth.deps import AdminUser, CurrentUser, DbSession, OwnerUser
 from app.config import get_settings
-from app.modules.network import health, monitor
+from app.modules.network import health, jobs, monitor
 from app.modules.network.models import NetworkDevice, Outage, SpeedTest
 from app.modules.security.models import AccessAttempt
 
@@ -291,6 +291,11 @@ def update_now(user: OwnerUser) -> Deploys:
         )
     _update_request().write_text(f"{datetime.now(UTC).isoformat()} @{user.username}\n")
     return _deploys()
+
+
+@router.get("/jobs")
+def scheduled_jobs(_: OwnerUser, db: DbSession) -> list[jobs.Job]:
+    return jobs.jobs(db, datetime.now(UTC))
 
 
 @router.get("/devices")

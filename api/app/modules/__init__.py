@@ -66,8 +66,8 @@ MODULES: list[ModuleInfo] = [
     ),
     ModuleInfo(
         id="network",
-        name="Network",
-        description="Who's on the Wi-Fi, internet speed and uptime, and how the Pi is doing.",
+        name="Monitoring",
+        description="Who's on the Wi-Fi, internet speed and uptime, the Pi, and scheduled jobs.",
         icon="📶",
         path="/network",
     ),
