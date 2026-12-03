@@ -101,6 +101,8 @@ export type Economy = {
 	life: LifeGoal[];
 	// The number in the owner's Goodreads profile link. null: not set.
 	goodreads_id: string | null;
+	// false: the overview leaves property accounts (the home's estimated value) out of its totals.
+	include_property?: boolean;
 };
 
 export type LifeArea = 'learning' | 'health' | 'social' | 'reading' | 'other';
@@ -224,6 +226,9 @@ export function rebase(a: Account, today = isoDate()) {
 const signed = (a: Account, today: string) => (a.kind === 'loan' ? -current(a, today) : current(a, today));
 
 export const netWorth = (accounts: Account[], today = isoDate()) => accounts.reduce((s, a) => s + signed(a, today), 0);
+
+/** The accounts the overview counts: property left out when the owner turned it off. */
+export const counted = (e: Economy) => (e.include_property === false ? e.accounts.filter((a) => a.kind !== 'property') : e.accounts);
 
 export const totalOf = (accounts: Account[], kind: AccountKind, today = isoDate()) =>
 	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a, today), 0);

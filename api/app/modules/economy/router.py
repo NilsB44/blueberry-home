@@ -219,6 +219,8 @@ class Economy(BaseModel):
     life: list[LifeGoal] = Field(default_factory=list, max_length=100)
     # The number in the owner's Goodreads profile link, for counting books read.
     goodreads_id: Annotated[str, Field(pattern=r"^\d{1,12}$")] | None = None
+    # False: the overview leaves property (the home's estimated value) out of its totals.
+    include_property: bool = True
 
 
 @router.get("")

@@ -117,6 +117,12 @@ def test_history_and_birth_year_round_trip(admin_client):
     assert admin_client.put("/api/economy", json=bad).status_code == 422
 
 
+def test_property_is_counted_until_turned_off(admin_client):
+    assert admin_client.get("/api/economy").json()["include_property"] is True
+    admin_client.put("/api/economy", json={"include_property": False})
+    assert admin_client.get("/api/economy").json()["include_property"] is False
+
+
 def test_a_goal_can_start_below_zero(admin_client):
     goal = {
         "name": "Loan gone",

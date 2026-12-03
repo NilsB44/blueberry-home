@@ -3,6 +3,7 @@
 	import '#lib/economy.css';
 	import {
 		chart,
+		counted,
 		current,
 		autoTags,
 		heldValue,
@@ -187,7 +188,7 @@
 	};
 
 	// Everything owned, loans left out, for the breakdown's percentages.
-	const assets = (e: Economy) => e.accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
+	const assets = (accounts: Economy['accounts']) => accounts.reduce((s, a) => s + (a.kind === 'loan' ? 0 : Math.max(0, current(a))), 0);
 </script>
 
 {#snippet needed(list: string[])}
@@ -329,32 +330,39 @@
 		{#if eco.error}<p class="error">{eco.error}</p>{/if}
 
 		{#if tab === 'Overview'}
-			{@const nh = historyOf({ name: '', kind: 'net_worth', target: 0, accounts: [] }, e)}
+			{@const shown = counted(e)}
+			{@const nh = historyOf({ name: '', kind: 'net_worth', target: 0, accounts: [] }, { ...e, accounts: shown })}
 			<div class="card stack">
 				<p class="muted small">Net worth</p>
-				<p class="big">{sek(netWorth(e.accounts))}</p>
+				<p class="big">{sek(netWorth(shown))}</p>
 				{#if nh.length > 1}
 					<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Net worth by month">
 						<polyline points={trend(nh.map((x) => x.value))} />
 					</svg>
 					<div class="row muted small"><span>{nh[0].month}</span><span class="saved">{nh.at(-1)!.month}</span></div>
 				{/if}
-				{#if assets(e) > 0}
+				{#if assets(shown) > 0}
 					<div class="split" role="img" aria-label="What you own, by kind">
 						{#each KINDS as k}
-							{@const sum = totalOf(e.accounts, k.id)}
+							{@const sum = totalOf(shown, k.id)}
 							{#if k.id !== 'loan' && sum > 0}<span style:flex-grow={sum} style:background={COLORS[k.id]}></span>{/if}
 						{/each}
 					</div>
 				{/if}
+				{#if e.accounts.some((a) => a.kind === 'property')}
+					<label class="inline muted small">
+						<input type="checkbox" checked={e.include_property !== false} onchange={(ev) => (e.include_property = ev.currentTarget.checked)} />
+						Count property, like the home's estimated value
+					</label>
+				{/if}
 				<div class="totals">
 					{#each KINDS as k}
-						{@const sum = totalOf(e.accounts, k.id)}
+						{@const sum = totalOf(shown, k.id)}
 						{#if sum}
 							<span><i class="dot" style:background={COLORS[k.id]}></i>{k.label}</span>
 							<span class="num">
 								{k.id === 'loan' ? '−' : ''}{sek(sum)}
-								{#if k.id !== 'loan' && assets(e) > 0}<span class="muted small pct">{Math.round((sum / assets(e)) * 100)}%</span>{/if}
+								{#if k.id !== 'loan' && assets(shown) > 0}<span class="muted small pct">{Math.round((sum / assets(shown)) * 100)}%</span>{/if}
 							</span>
 						{/if}
 					{/each}
