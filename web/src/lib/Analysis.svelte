@@ -14,7 +14,8 @@
 	] as const;
 	type By = (typeof BY)[number][0];
 
-	// '' is everything owned; otherwise the account looked into.
+	// '' is everything owned, NO_PROPERTY everything but property accounts; otherwise the account looked into.
+	const NO_PROPERTY = '\u0001';
 	let scope = $state('');
 	let by = $state<By>('type');
 	let picked = $state<string | null>(null);
@@ -22,7 +23,10 @@
 
 	const all = $derived(pieces(e, prices));
 	const accounts = $derived([...new Set(all.map((p) => p.account))]);
-	const list = $derived(scope ? all.filter((p) => p.account === scope) : all);
+	const one = $derived(scope === NO_PROPERTY ? '' : scope);
+	const property = $derived(new Set(e.accounts.filter((a) => a.kind === 'property').map((a) => a.name)));
+	const list = $derived(one ? all.filter((p) => p.account === one) : scope ? all.filter((p) => !property.has(p.account)) : all);
+	const name = $derived(one || (scope ? 'everything you own but property' : 'everything you own'));
 	const total = $derived(list.reduce((s, p) => s + p.value, 0));
 	// SEK a year in dividends, from what Yahoo Finance says each holding pays.
 	const dividends = $derived(list.reduce((s, p) => s + (p.value * p.dividend) / 100, 0));
@@ -34,13 +38,13 @@
 	const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 	// The last year of monthly change, newest first, and the average month.
-	const months = $derived(monthlyChange(e, scope ? [scope] : e.accounts.filter((a) => a.kind !== 'loan').map((a) => a.name)).slice(-12).reverse());
+	const months = $derived(monthlyChange(e, one ? [one] : e.accounts.filter((a) => a.kind !== 'loan' && !(scope && property.has(a.name))).map((a) => a.name)).slice(-12).reverse());
 	const avg = $derived(months.reduce((s, m) => s + m.pct, 0) / (months.length || 1));
 	const widest = $derived(Math.max(...months.map((m) => Math.abs(m.pct)), 1e-9));
 	const signed = (share: number) => `${share >= 0 ? '+' : '−'}${pct(Math.abs(share))}`;
 
 	function choose(s: string, b: By) {
-		(scope = s), (by = s && b === 'account' ? 'name' : b), (picked = null);
+		(scope = s), (by = s && s !== NO_PROPERTY && b === 'account' ? 'name' : b), (picked = null);
 	}
 </script>
 
@@ -50,13 +54,14 @@
 			Look at
 			<select value={scope} onchange={(ev) => choose(ev.currentTarget.value, by)}>
 				<option value="">Everything owned</option>
+				{#if property.size}<option value={NO_PROPERTY}>Everything but property</option>{/if}
 				{#each accounts as a}<option value={a}>{a}</option>{/each}
 			</select>
 		</label>
 	</div>
 	<div class="chips" role="group" aria-label="Split by">
 		{#each BY as [id, label]}
-			{#if !(scope && id === 'account')}
+			{#if !(one && id === 'account')}
 				<button type="button" class="chip" class:on={by === id} aria-pressed={by === id} onclick={() => choose(scope, id)}>{label}</button>
 			{/if}
 		{/each}
@@ -93,7 +98,7 @@
 					<strong>{pct(shown.share)}</strong>
 					<span class="muted small">{sek(shown.value)}</span>
 				{:else}
-					<span class="muted small">{scope || 'Everything'}</span>
+					<span class="muted small">{one || (scope ? 'All but property' : 'Everything')}</span>
 					<strong>{sek(total)}</strong>
 				{/if}
 			</div>
@@ -119,7 +124,7 @@
 						{#each p.items as x}
 							<div class="small">
 								<div class="row">
-									<span class="grow">{x.name}{#if !scope && by !== 'account'} <span class="muted">· {x.account}</span>{/if}</span>
+									<span class="grow">{x.name}{#if !one && by !== 'account'} <span class="muted">· {x.account}</span>{/if}</span>
 									<span class="num">{sek(x.value)} · {pct(x.value / total)}</span>
 								</div>
 								<span class="muted">{x.type} · {x.sector} · {x.region}{x.dividend ? ` · ${x.dividend}% dividend` : ''}</span>
@@ -133,7 +138,7 @@
 			<p>Dividends about <strong>{sek(dividends)}</strong> a year <span class="muted small">· a {pct(dividends / total)} yield on all of it</span></p>
 		{/if}
 		<p class="muted small">
-			Shares of {scope ? scope : 'everything you own, loans left out'}. Set each holding's and account's type, sector and
+			Shares of {one || `${name}, loans left out`}. Set each holding's and account's type, sector and
 			region in its form; an account's part not in its holdings is shown as “the rest”.
 		</p>
 	{/if}
@@ -157,7 +162,7 @@
 			</div>
 		{/each}
 		<p class="muted small">
-			Change in {scope || 'everything you own'} from one month's note to the next, the monthly savings set on each account
+			Change in {name} from one month's note to the next, the monthly savings set on each account
 			taken off. Money put in by hand beyond that counts as change. The newest month is so far.
 		</p>
 	{:else}
