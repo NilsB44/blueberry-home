@@ -120,6 +120,10 @@ def test_a_fund_valued_by_hand_and_tags_round_trip(admin_client):
     # A rest not yet worked out stays unset until the web app has every holding's price.
     admin_client.put("/api/economy", json={"accounts": [{**account, "rest": None}]})
     assert admin_client.get("/api/economy").json()["accounts"][0]["rest"] is None
+    noted = {"name": "Index fund", "account": "Avanza", "type": "Fund", "value": 52000}
+    month = {"month": "2026-12", "balances": {"Avanza": 90000}, "pieces": [noted]}
+    assert admin_client.put("/api/economy", json={"history": [month]}).status_code == 200
+    assert admin_client.get("/api/economy").json()["history"][0]["pieces"][0]["value"] == 52000
     long_tag = {"holdings": [{**fund, "sector": "x" * 41}]}
     assert admin_client.put("/api/economy", json=long_tag).status_code == 422
 

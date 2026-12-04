@@ -18,7 +18,7 @@ export function useEconomy() {
 		// Accounts that holdings name take their value, which the save below then keeps.
 		async loadPrices(request: Promise<PriceHistory>) {
 			s.ph = await request;
-			if (s.e && syncAccounts(s.e, s.ph.prices)) record(s.e);
+			if (s.e) syncAccounts(s.e, s.ph.prices), record(s.e, undefined, s.ph.prices);
 			if (s.e) await s.lookUp(s.e);
 		},
 		// Once a month, what Yahoo Finance says each holding is, one at a time; then the goals'

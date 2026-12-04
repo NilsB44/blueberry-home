@@ -112,7 +112,7 @@ def test_history_and_birth_year_round_trip(admin_client):
     month = {"month": "2026-12", "balances": {"Avanza": 62000, "CSN": 20000}}
     admin_client.put("/api/economy", json={"history": [month], "born": 1996})
     e = admin_client.get("/api/economy").json()
-    assert e["history"] == [month] and e["born"] == 1996
+    assert e["history"] == [{**month, "pieces": None}] and e["born"] == 1996
     bad = {"history": [month | {"month": "December"}]}
     assert admin_client.put("/api/economy", json=bad).status_code == 422
 

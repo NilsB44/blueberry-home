@@ -59,7 +59,9 @@ export type Goal = { name: string; kind: GoalKind; target: number; accounts?: st
 export type Growth = { return_pct: number; dividend_pct: number };
 // One month's totals, noted when the page is opened, for each goal's history.
 // balances: each account's value by name, loans as what is owed.
-export type Snapshot = { month: string; balances: Record<string, number> };
+// pieces: what everything owned was in that month (see pieces), for the analysis over time;
+// missing in months noted before it was kept.
+export type Snapshot = { month: string; balances: Record<string, number>; pieces?: Omit<Piece, 'dividend'>[] };
 // A share, index or coin priced daily from IG. epic: IG's id for its market. gav: the average
 // price paid per share, in its currency (0: not known).
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
@@ -235,14 +237,16 @@ export const counted = (e: Economy) => (e.include_property === false ? e.account
 export const totalOf = (accounts: Account[], kind: AccountKind, today = isoDate()) =>
 	accounts.filter((a) => a.kind === kind).reduce((s, a) => s + current(a, today), 0);
 
-/** Note this month's balances in the history, replacing an earlier note from the same month.
- * Returns whether anything changed. Keeps 50 years. */
-export function record(e: Economy, today = isoDate()) {
+/** Note this month's balances in the history, replacing an earlier note from the same month, and
+ * with prices what everything owned is in. Returns whether anything changed. Keeps 50 years. */
+export function record(e: Economy, today = isoDate(), prices?: Prices) {
 	if (!e.accounts.length) return false;
 	const balances: Record<string, number> = {};
 	for (const a of e.accounts) balances[a.name] = (balances[a.name] ?? 0) + Math.round(current(a, today));
 	const s: Snapshot = { month: today.slice(0, 7), balances };
 	const last = e.history.at(-1);
+	if (prices) s.pieces = pieces(e, prices, today).map(({ dividend, ...p }) => ({ ...p, value: Math.round(p.value) }));
+	else if (last?.month === s.month && last.pieces) s.pieces = last.pieces;
 	if (last && JSON.stringify(last) === JSON.stringify(s)) return false;
 	if (last?.month === s.month) e.history[e.history.length - 1] = s;
 	else e.history.push(s);
@@ -588,9 +592,10 @@ export type Piece = { name: string; account: string; value: number; type: string
 
 /** Everything owned, in SEK today, as holdings and each account's part they don't cover, with
  * their tags. Loans are left out: this is what the money is in, not what is owed. */
+const tag = (t: Tags, auto: Tags) => ({ type: t.type || auto.type!, sector: t.sector || auto.sector || 'Not set', region: t.region || auto.region || 'Not set' });
+
 export function pieces(e: Economy, prices: Prices, today = isoDate()): Piece[] {
 	const out: Piece[] = [];
-	const tag = (t: Tags, auto: Tags) => ({ type: t.type || auto.type!, sector: t.sector || auto.sector || 'Not set', region: t.region || auto.region || 'Not set' });
 	for (const h of e.holdings) {
 		const value = valueOf(h, prices);
 		const name = e.accounts.some((a) => a.name === h.account && a.kind !== 'loan') ? h.account : 'No account';
@@ -602,6 +607,32 @@ export function pieces(e: Economy, prices: Prices, today = isoDate()): Piece[] {
 		if (value >= 1) out.push({ name: held ? `${a.name}: the rest` : a.name, account: a.name, value, ...tag(a, { type: KIND_TYPE[a.kind] }), dividend: 0 });
 	}
 	return out;
+}
+
+/** What everything owned was in, in a noted month: as noted, or for a month noted before that was
+ * kept, each account's balance as one piece with the account's tags. */
+export function monthPieces(e: Economy, s: Snapshot): Piece[] {
+	if (s.pieces) return s.pieces.map((p) => ({ ...p, dividend: 0 }));
+	return Object.entries(s.balances).flatMap(([name, value]) => {
+		const a = e.accounts.find((a) => a.name === name);
+		if (a?.kind === 'loan' || !(value >= 1)) return [];
+		return [{ name, account: name, value, ...tag(a ?? {}, { type: a ? KIND_TYPE[a.kind] : 'Other' }), dividend: 0 }];
+	});
+}
+
+/** Each noted month's share of each label, split by one field of the pieces kept: what isn't one
+ * of the labels counts as Other when Other is one of them. null for a month with nothing kept. */
+export function shareHistory(e: Economy, keep: (p: Piece) => boolean, by: 'account' | 'type' | 'sector' | 'region' | 'name', labels: string[]) {
+	return e.history.map((s) => {
+		const list = monthPieces(e, s).filter(keep);
+		const total = list.reduce((sum, p) => sum + p.value, 0);
+		const shares: Record<string, number | null> = Object.fromEntries(labels.map((l) => [l, total > 0 ? 0 : null]));
+		for (const p of total > 0 ? list : []) {
+			const label = labels.includes(p[by]) ? p[by] : 'Other';
+			if (label in shares) shares[label]! += p.value / total;
+		}
+		return { month: s.month, shares };
+	});
 }
 
 export type Slice = { label: string; value: number; share: number; items: Piece[] };

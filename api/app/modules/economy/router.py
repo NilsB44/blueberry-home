@@ -116,12 +116,25 @@ class Growth(BaseModel):
     dividend_pct: float = Field(default=3, ge=0, le=100)
 
 
+class NotedPiece(BaseModel):
+    """A holding, or an account's part not in its holdings, as it was in a noted month."""
+
+    name: Annotated[str, Field(max_length=80)]
+    account: Annotated[str, Field(max_length=60)]
+    type: Tag = ""
+    sector: Tag = ""
+    region: Tag = ""
+    value: Amount
+
+
 class Snapshot(BaseModel):
     """One month's balances, noted by the web app, for each goal's history."""
 
     month: Annotated[str, Field(pattern=r"^\d{4}-\d{2}$")]
     # Each account's value by name; a loan's is what is owed.
     balances: dict[Name, Amount] = Field(default_factory=dict, max_length=100)
+    # What it was all in, for the analysis over time. None: noted before this was kept.
+    pieces: list[NotedPiece] | None = Field(default=None, max_length=150)
 
 
 Epic = Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9._-]*$")]

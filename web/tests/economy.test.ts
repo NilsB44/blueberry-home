@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, sortHoldings, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, sortHoldings, shareHistory, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -180,6 +180,33 @@ test('sorts holdings by value by default, those with nothing to sort by last', (
 	assert.deepEqual(order('gain_pct', [28000, 99000, 500], [20000, 90000, 1000]), [0, 1, 2]);
 	assert.deepEqual(order('dividend', [1, 1, 1], [null, null, null]), [2, 0, 1]);
 	assert.deepEqual(order('name', [1, 1, 1], [null, null, null]), [2, 1, 0]);
+});
+
+test('each month notes what everything is in, and shares over time come from those notes', () => {
+	const e = {
+		accounts: [
+			{ name: 'ISK', kind: 'investment', balance: 30000, since: '2026-12-02' },
+			{ name: 'Loan', kind: 'loan', balance: 5000 }
+		],
+		holdings: [{ ...VOLVO, account: 'ISK' }],
+		// Noted before splits were kept: each account is one part, loans left out.
+		history: [{ month: '2026-11', balances: { ISK: 20000, Gone: 20000, Loan: 5000 } }]
+	} as unknown as Economy;
+	record(e, '2026-12-02', PRICES);
+	assert.deepEqual(e.history[1].pieces!.map((p) => [p.name, p.type, p.value]), [
+		['Volvo', 'Stock', 28000],
+		['ISK: the rest', 'Other', 2000]
+	]);
+	// A note without prices keeps the month's split.
+	record(e, '2026-12-03');
+	assert.equal(e.history[1].pieces!.length, 2);
+	const all = () => true;
+	assert.deepEqual(shareHistory(e, all, 'type', ['Stock', 'Other']), [
+		{ month: '2026-11', shares: { Stock: 0, Other: 1 } },
+		{ month: '2026-12', shares: { Stock: 0.9333333333333333, Other: 0.06666666666666667 } }
+	]);
+	assert.deepEqual(shareHistory(e, all, 'account', ['ISK']).map((m) => m.shares.ISK), [0.5, 1]);
+	assert.deepEqual(shareHistory(e, (p) => p.account === 'None', 'type', ['Stock'])[0].shares, { Stock: null });
 });
 
 test('history counts only days with a price for every holding', () => {

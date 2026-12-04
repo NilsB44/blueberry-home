@@ -56,3 +56,4 @@ feature works belongs in the docs, not here.
   roll back on their own if the API isn't healthy. Incidents are logged in
   [docs/incidents.md](docs/incidents.md).
 - 12-04 Holdings take their region from where Yahoo Finance says they trade (VIE.PA: Europe), on top of type and sector.
+- 12-04 Analysis shows each part's share month by month (crypto 3% → 10%, Avanza vs Nordnet), from a split of everything owned noted each month; a reusable LineChart component for future graphs.
