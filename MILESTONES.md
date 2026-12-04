@@ -51,3 +51,7 @@ feature works belongs in the docs, not here.
 - 12-04 Holdings take a GAV per share in their own currency (SEK, EUR or USD picked from a list),
   and show no gain without one. A holding added to an account like Avanza now breaks down its
   balance in the analysis instead of adding to it; the balance still follows the prices.
+- 12-04 Incident: a new opentelemetry-api release broke FastAPI and took the hub down after the
+  evening update (failed deploy #2). The API image now installs exactly `uv.lock`, and updates
+  roll back on their own if the API isn't healthy. Incidents are logged in
+  [docs/incidents.md](docs/incidents.md).
