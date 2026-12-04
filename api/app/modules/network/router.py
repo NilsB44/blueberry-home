@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.auth.deps import AdminUser, CurrentUser, DbSession, OwnerUser
 from app.config import get_settings
-from app.modules.network import health, jobs, monitor
+from app.modules.network import alerts, health, jobs, monitor
 from app.modules.network.models import NetworkDevice, Outage, SpeedTest
 from app.modules.security.models import AccessAttempt
 
@@ -291,6 +291,17 @@ def update_now(user: OwnerUser) -> Deploys:
         )
     _update_request().write_text(f"{datetime.now(UTC).isoformat()} @{user.username}\n")
     return _deploys()
+
+
+@router.get("/alerts")
+def alert_limits(_: OwnerUser, db: DbSession) -> alerts.Limits:
+    return alerts.load_limits(db)
+
+
+@router.put("/alerts")
+def put_alert_limits(body: alerts.Limits, user: OwnerUser, db: DbSession) -> alerts.Limits:
+    alerts.save_limits(db, body, user.id)
+    return body
 
 
 @router.get("/jobs")

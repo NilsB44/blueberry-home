@@ -88,3 +88,22 @@ def test_internet_back_says_when_it_was_down(pushes):
 def test_no_topic_no_push(client):
     with Session(get_engine()) as session:
         assert alerts.push(session, "t", "m") is False
+
+
+def test_owner_sets_when_heat_and_disks_are_pushed(admin_client, pushes, pi):
+    assert admin_client.get("/api/network/alerts").json() == {"hot_c": 82, "disk_pct": 90}
+    pi.temperature_c = 75
+    pi.disks = [health.Disk(label="Hub data", total_bytes=100, free_bytes=15)]
+    with Session(get_engine()) as session:
+        alerts.check(session)
+    assert pushes == []
+
+    limits = {"hot_c": 70, "disk_pct": 80}
+    assert admin_client.put("/api/network/alerts", json=limits).json() == limits
+    with Session(get_engine()) as session:
+        alerts.check(session)
+    assert sorted(m for _, m in pushes) == [
+        "Hub data: the disk is over 80% full.",
+        "The Pi is running hot at 75 °C. Check the fan.",
+    ]
+    assert admin_client.put("/api/network/alerts", json={"hot_c": 20}).status_code == 422
