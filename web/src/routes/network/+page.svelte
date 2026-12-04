@@ -7,7 +7,6 @@
 		percent,
 		type Deploys,
 		updateStatus,
-		UPDATE_MINUTES,
 		type Device,
 		type History,
 		type Job,
@@ -16,6 +15,7 @@
 	} from '#lib/network.ts';
 	import { when } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import UpdateNow from '#lib/UpdateNow.svelte';
 
 	const STRIP_HOURS = 48;
 
@@ -254,30 +254,7 @@
 					</ul>
 				</details>
 			{/if}
-			{#if owner}
-				{#if update?.state === 'running'}
-					<progress max="1" value={update.progress}></progress>
-					<p class="muted small">
-						Updating since {when(overview.deploys.requested_at!)}: pulling the latest version and rebuilding takes about
-						{UPDATE_MINUTES} minutes, and the hub restarts on the way.
-					</p>
-				{:else}
-					{#if update?.state === 'done'}
-						<p class="done">
-							{#if update.fresh && update.latest}
-								✓ Updated to <code>{update.latest.commit}</code> {update.latest.subject}
-							{:else}
-								✓ Already up to date{#if update.latest}: <code>{update.latest.commit}</code>{/if}
-							{/if}
-						</p>
-					{:else if update?.state === 'stuck'}
-						<p class="small">
-							The update hasn't finished after 30 minutes. See <code>journalctl -u hub-update</code> on the Pi.
-						</p>
-					{/if}
-					<button onclick={updateNow}>Update now</button>
-				{/if}
-			{/if}
+			{#if owner}<UpdateNow bind:deploys={overview.deploys} />{/if}
 		</div>
 
 		<div class="card stack">
@@ -559,13 +536,6 @@
 	}
 	.slot.fail {
 		background: var(--danger);
-	}
-	progress {
-		width: 100%;
-		height: 0.9rem;
-	}
-	.done {
-		color: var(--good);
 	}
 	.jobs {
 		list-style: none;

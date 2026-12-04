@@ -17,7 +17,8 @@
 		type LayoutFolder
 	} from '#lib/home/layout.ts';
 	import { cachedLayout, loadLayout, resetLayout, saveLayout } from '#lib/home/store.ts';
-	import type { Overview } from '#lib/network.ts';
+	import type { Deploys, Overview } from '#lib/network.ts';
+	import UpdateNow from '#lib/UpdateNow.svelte';
 	import { STATUS_LABEL, type Schedule } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { parseMilestones } from '#lib/milestones.ts';
@@ -39,6 +40,7 @@
 	let editing = $state(false);
 	let openFolder = $state<string | null>(null);
 	let renaming = $state(false);
+	let deploys = $state<Deploys | null>(null);
 
 	$effect(() => {
 		const user = session.user;
@@ -59,7 +61,10 @@
 				.then((s) => (security = s))
 				.catch(() => {});
 			api<Overview>('/network/overview')
-				.then((o) => (newDevices = o.scan.new_devices ?? 0))
+				.then((o) => {
+					newDevices = o.scan.new_devices ?? 0;
+					deploys = o.deploys;
+				})
 				.catch(() => {});
 		}
 	});
@@ -428,6 +433,7 @@
 			{/each}
 		</ul>
 	</details>
+	{#if deploys}<UpdateNow bind:deploys />{/if}
 	{#if version}<p class="muted small">Version {version}</p>{/if}
 </section>
 
