@@ -1,6 +1,6 @@
 <!--
-	What the project costs, in SEK. The costs are fixed facts written here; only the earn apps'
-	totals are typed in, and they are kept with the economy page's data.
+	What the project costs, in SEK. The costs are fixed facts written here; the earn apps' totals
+	are typed in on the earn page and kept with the economy page's data.
 -->
 <script lang="ts">
 	import { api } from '#lib/api.ts';
@@ -62,7 +62,6 @@
 
 	let e = $state<Economy | null>(null);
 	let error = $state('');
-	let saved = $state('');
 
 	$effect(() => {
 		if (session.user?.is_owner)
@@ -71,33 +70,11 @@
 				.catch((err) => (error = err.message));
 	});
 
-	async function save() {
-		if (!e) return;
-		// An emptied field counts as nothing earned.
-		e.earned.earnapp ||= 0;
-		e.earned.honeygain ||= 0;
-		try {
-			await api('/economy', {
-				method: 'PUT',
-				body: JSON.stringify(e),
-				headers: { 'content-type': 'application/json' }
-			});
-			error = '';
-			saved = 'Saved';
-		} catch (err) {
-			error = (err as Error).message;
-			saved = '';
-		}
-	}
-
 	const earned = $derived(e ? usd(e.earned.earnapp + e.earned.honeygain) : 0);
 </script>
 
 <section>
-	<div class="row">
-		<h1>Costs</h1>
-		<span class="muted small">{saved}</span>
-	</div>
+	<h1>Costs</h1>
 	<p class="muted">
 		What the hub has cost, in SEK. Dollar prices use a fixed 1 USD = {USD.toFixed(2)} SEK.
 	</p>
@@ -180,17 +157,9 @@
 			<p class="muted">Only the hub's owner can see this.</p>
 		{:else if e}
 			<p class="muted small">
-				The total each app has made, in dollars, from its own dashboard. Honeygain shows credits:
-				1,000 credits = $1.
+				EarnApp ${e.earned.earnapp.toFixed(2)} and Honeygain ${e.earned.honeygain.toFixed(2)}, as last typed in on
+				the <a href="/earn">Earn page</a>.
 			</p>
-			<label>
-				EarnApp, $
-				<input type="number" min="0" step="0.01" bind:value={e.earned.earnapp} onchange={save} />
-			</label>
-			<label>
-				Honeygain, $
-				<input type="number" min="0" step="0.01" bind:value={e.earned.honeygain} onchange={save} />
-			</label>
 			<p>
 				Earned <strong>{sek(earned)}</strong>, so <strong>{sek(Math.max(0, oneOff - earned))}</strong>
 				of the one-off cost is still to pay back.
@@ -231,10 +200,6 @@
 		display: grid;
 		gap: 0.6rem;
 		min-width: 0;
-	}
-	label {
-		display: grid;
-		gap: 0.25rem;
 	}
 	table {
 		border-collapse: collapse;

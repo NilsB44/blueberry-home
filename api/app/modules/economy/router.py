@@ -87,11 +87,21 @@ class WishItem(BaseModel):
     )
 
 
+class EarnedOn(BaseModel):
+    """Both earn apps' totals as typed in on a day, for the earnings chart."""
+
+    day: date
+    earnapp: Positive = 0
+    honeygain: Positive = 0
+
+
 class Earned(BaseModel):
     """What the earn apps have paid out in all, in USD, typed in from their dashboards."""
 
     earnapp: Positive = 0
     honeygain: Positive = 0
+    # Every time the totals were typed in, oldest first: one a week is 20 years.
+    log: list[EarnedOn] = Field(default_factory=list, max_length=1000)
 
 
 class Goal(BaseModel):

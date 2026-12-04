@@ -62,6 +62,11 @@
 	.plot {
 		position: relative;
 	}
+	.row {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
 	.top {
 		position: absolute;
 		top: -0.2rem;

@@ -46,8 +46,10 @@ export type Rules = {
 	max_cost_per_use: number;
 };
 export type WishItem = { name: string; price: number; added: string; uses: number; checks: Record<string, boolean> };
-// earned: what the earn apps have paid in all, in USD, for the costs page.
-export type Earned = { earnapp: number; honeygain: number };
+// earned: what the earn apps have paid in all, in USD, for the costs page. log: every time
+// both totals were typed in (day YYYY-MM-DD), oldest first, for the earn page's chart.
+export type EarnedOn = { day: string; earnapp: number; honeygain: number };
+export type Earned = { earnapp: number; honeygain: number; log: EarnedOn[] };
 // net_worth: what the chosen accounts are worth, loans taken off; dividends: SEK a year from them;
 // debt: what is owed on the chosen loans. investments: from before accounts could be chosen.
 export type GoalKind = 'net_worth' | 'investments' | 'dividends' | 'debt';

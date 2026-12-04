@@ -5,6 +5,9 @@
 	import { session } from '#lib/session.svelte.ts';
 	import EntryIcon from '#lib/EntryIcon.svelte';
 	import ItemRow from '#lib/ItemRow.svelte';
+	import LineChart from '#lib/LineChart.svelte';
+	import { perWeek, weekly, withEntry } from '#lib/earn.ts';
+	import type { Economy } from '#lib/economy.ts';
 
 	type App = {
 		installed: boolean;
@@ -20,9 +23,9 @@
 	type Settings = { reminder: boolean; reminder_hour: number; ntfy_url: string };
 
 	const APPS = [
-		{ id: 'earnapp', name: 'EarnApp', site: 'earnapp.com', dashboard: 'https://earnapp.com/dashboard' },
-		{ id: 'honeygain', name: 'Honeygain', site: 'honeygain.com', dashboard: 'https://dashboard.honeygain.com' }
-	];
+		{ id: 'earnapp', name: 'EarnApp', site: 'earnapp.com', dashboard: 'https://earnapp.com/dashboard', color: '#257de0' },
+		{ id: 'honeygain', name: 'Honeygain', site: 'honeygain.com', dashboard: 'https://dashboard.honeygain.com', color: '#f47230' }
+	] as const;
 	const README = 'https://github.com/NilsB44/blueberry-home/blob/main/bandwidth-sharing/README.md';
 
 	let status = $state<Status | null>(null);
@@ -30,6 +33,26 @@
 	let settings = $state<Settings | null>(null);
 	let notice = $state('');
 	let busy = $state(false);
+	// The earnings are kept with the economy page's data. totals: the two inputs while open.
+	let eco = $state<Economy | null>(null);
+	let totals = $state<{ earnapp: number; honeygain: number } | null>(null);
+	let perPeriod = $state(false);
+	const usd = (n: number) => `$${n.toFixed(2)}`;
+	const log = $derived(eco?.earned.log ?? []);
+	const day = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+	function saveTotals(ev: SubmitEvent) {
+		ev.preventDefault();
+		run(async () => {
+			const t = { earnapp: totals!.earnapp || 0, honeygain: totals!.honeygain || 0 };
+			// Today in the local calendar, as YYYY-MM-DD.
+			const today = new Date().toLocaleDateString('sv-SE');
+			const earned = { ...t, log: withEntry(log, { day: today, ...t }) };
+			eco = await api<Economy>('/economy', { method: 'PUT', json: { ...eco!, earned } });
+			totals = null;
+		});
+	}
+
 	// The reminder's settings while they're open for editing, so Cancel leaves them as saved.
 	let draft = $state<Settings | null>(null);
 
@@ -73,6 +96,9 @@
 		load();
 		api<Settings>('/earn/settings')
 			.then((r) => (settings = r))
+			.catch((e) => (error = e.message));
+		api<Economy>('/economy')
+			.then((r) => (eco = r))
 			.catch((e) => (error = e.message));
 		// The Pi reports every 5 minutes.
 		const timer = setInterval(load, 60_000);
@@ -155,6 +181,57 @@
 				</div>
 			{/each}
 		{/if}
+		{#if eco}
+			<div class="card stack">
+				<div class="row">
+					<h2>Earned</h2>
+					{#if log.length > 1}
+						<label class="inline small end"><input type="checkbox" bind:checked={perPeriod} /> Per week</label>
+					{/if}
+				</div>
+				{#if log.length > 1}
+					<LineChart
+						label="Earned by each app"
+						x={log.map((x) => day(x.day))}
+						series={APPS.map((a) => ({ label: a.name, color: a.color, values: perPeriod ? perWeek(log, a.id) : log.map((x) => x[a.id]) }))}
+						format={usd}
+					/>
+					<div class="stats">
+						{#each APPS as a (a.id)}
+							{@const w = weekly(log, a.id)}
+							<div><span class="muted small">{a.name}, a week</span><strong>{w === null ? '–' : usd(w)}</strong></div>
+						{/each}
+					</div>
+					<p class="muted small">
+						{perPeriod ? 'What each app made a week between one total and the next.' : "Each app's total, as typed in."}
+						The weekly average runs from {day(log[0].day)} to {day(log.at(-1)!.day)}.
+					</p>
+				{:else}
+					<p class="muted small">
+						Type in each app's total from its dashboard, say once a week. From the second time on, a chart shows
+						both and what each makes a week.
+					</p>
+				{/if}
+				{#if totals}
+					<form class="stack" onsubmit={saveTotals}>
+						<p class="muted small">Totals in dollars. Honeygain shows credits: 1,000 credits = $1.</p>
+						<div class="stats">
+							{#each APPS as a (a.id)}
+								<label>{a.name}, $ <input type="number" min="0" step="0.01" bind:value={totals[a.id]} required /></label>
+							{/each}
+						</div>
+						<div class="row">
+							<button disabled={busy}>Save</button>
+							<button type="button" class="ghost" onclick={() => (totals = null)}>Cancel</button>
+						</div>
+					</form>
+				{:else}
+					<button type="button" class="ghost" onclick={() => (totals = { earnapp: eco!.earned.earnapp, honeygain: eco!.earned.honeygain })}>
+						Add today's totals
+					</button>
+				{/if}
+			</div>
+		{/if}
 		{#if settings}
 			<div class="card stack">
 				{#if draft}
@@ -204,8 +281,7 @@
 			</div>
 		{/if}
 		<p class="muted small">
-			Earnings and how many requests each app handled are only on the apps' own dashboards: they
-			don't share them with the Pi, so the hub can't show them here.
+			The apps don't share their earnings with the Pi, so they're typed in from each app's dashboard.
 		</p>
 	{/if}
 </section>
@@ -257,6 +333,9 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+	}
+	.end {
+		margin-left: auto;
 	}
 	.inline input {
 		width: auto;

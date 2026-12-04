@@ -72,9 +72,12 @@ def test_needs_a_person(client):
 
 
 def test_earned_round_trips_and_defaults_to_zero(admin_client):
-    assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 0, "honeygain": 0}
-    admin_client.put("/api/economy", json={"earned": {"earnapp": 3.5, "honeygain": 2.27}})
-    assert admin_client.get("/api/economy").json()["earned"] == {"earnapp": 3.5, "honeygain": 2.27}
+    empty = {"earnapp": 0, "honeygain": 0, "log": []}
+    assert admin_client.get("/api/economy").json()["earned"] == empty
+    log = [{"day": "2026-12-04", "earnapp": 3.5, "honeygain": 2.27}]
+    earned = {"earnapp": 3.5, "honeygain": 2.27, "log": log}
+    admin_client.put("/api/economy", json={"earned": earned})
+    assert admin_client.get("/api/economy").json()["earned"] == earned
     negative = {"earned": {"earnapp": -1}}
     assert admin_client.put("/api/economy", json=negative).status_code == 422
 
