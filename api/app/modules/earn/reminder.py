@@ -1,8 +1,11 @@
-"""A daily phone reminder to open Honeygain's lucky pot.
+"""A phone reminder, twice a day, to open Honeygain's lucky pot.
 
-Clicking the pot from the Pi would break Honeygain's terms (no bots) and risk the whole balance
-for about 50 credits a day, so the hub only reminds you, through ntfy. The topic and hour are set
-on the earn apps page; with no topic set, it does nothing."""
+The pot opens again 12 hours after the last one (as long as the device shared some traffic, which
+the Pi always does). Honeygain has no API to tell when you opened it, so the hub reminds you at a
+set hour and 12 hours later, through ntfy. A reminder that would fall in the night (23:00 to
+08:00) comes at 08:00 instead. Clicking the pot from the Pi would break Honeygain's terms (no
+bots) and risk the whole balance, so the hub only reminds you. The topic and hour are set on the
+earn apps page; with no topic set, it does nothing."""
 
 import asyncio
 import logging
@@ -24,14 +27,17 @@ SETTINGS_KEY = "earn"
 SENT_KEY = "honeygain_reminded"
 DASHBOARD = "https://dashboard.honeygain.com/"
 WAKE_SECONDS = 60
+# No reminders while you sleep, from this hour until WAKE_HOUR.
+SLEEP_HOUR = 23
+WAKE_HOUR = 8
 
 
 class EarnSettings(BaseModel):
     """Changed on the earn apps page; stored as JSON in HubSetting."""
 
     reminder: bool = True
-    # From this hour, in the hub's timezone; sent later the same day if the Pi was off.
-    reminder_hour: int = Field(default=19, ge=0, le=23)
+    # At this hour and 12 hours later, in the hub's timezone; sent later if the Pi was off.
+    reminder_hour: int = Field(default=20, ge=0, le=23)
     # An ntfy topic URL, e.g. https://ntfy.sh/some-long-random-name. Empty: no reminder.
     ntfy_url: str = Field(default="", max_length=200, pattern=r"^(https?://[^\s]+)?$")
 
@@ -62,22 +68,37 @@ def push(client: httpx.Client, ntfy_url: str, message: str) -> None:
     client.post(ntfy_url, content=message.encode(), headers=headers).raise_for_status()
 
 
+def awake(hour: int) -> int:
+    """Moves an hour in the night to the morning."""
+    return WAKE_HOUR if hour >= SLEEP_HOUR or hour < WAKE_HOUR else hour
+
+
+def due(local: datetime, reminder_hour: int) -> str:
+    """The latest reminder that has come today, like "2026-12-04 08", or "" at night or before it."""
+    if awake(local.hour) != local.hour:
+        return ""
+    hours = {awake(reminder_hour), awake((reminder_hour + 12) % 24)}
+    passed = [h for h in hours if h <= local.hour]
+    return f"{local.date().isoformat()} {max(passed):02d}" if passed else ""
+
+
 def tick(client: httpx.Client, now: datetime) -> None:
-    """Sends today's reminder once the hour has come, unless it already went out today."""
+    """Sends the latest reminder once its hour has come, unless it already went out."""
     local = now.astimezone(ZoneInfo(get_settings().timezone))
     with Session(get_engine()) as session:
         settings = load_settings(session)
-        if not settings.reminder or not settings.ntfy_url or local.hour < settings.reminder_hour:
+        if not settings.reminder or not settings.ntfy_url:
             return
+        slot = due(local, settings.reminder_hour)
         sent = session.get(HubSetting, SENT_KEY) or HubSetting(key=SENT_KEY)
-        if sent.value == local.date().isoformat():
+        if not slot or sent.value == slot:
             return
         try:
-            push(client, settings.ntfy_url, "Open today's lucky pot.")
+            push(client, settings.ntfy_url, "The lucky pot is ready to open.")
         except httpx.HTTPError as e:
             log.warning("Couldn't send the Honeygain reminder: %s", e)
             return  # Tried again on the next wake.
-        sent.value = local.date().isoformat()
+        sent.value = slot
         sent.changed_at = now
         session.add(sent)
         session.commit()
