@@ -47,3 +47,4 @@ feature works belongs in the docs, not here.
   full, earn app stopped. Found the hub had no backup (docs said it did); a USB stick and a
   nightly restic backup are next.
 - 12-04 Tomorrow's cheapest three electricity hours pushed to the phone each afternoon.
+- 12-04 One ntfy topic for every push from the hub; the trading and earn pages edit the same one.

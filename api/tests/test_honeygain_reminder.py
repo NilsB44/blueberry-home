@@ -91,3 +91,16 @@ def test_settings_need_a_valid_hour(admin_client):
 def test_test_reminder_needs_a_topic(admin_client):
     admin_client.put("/api/earn/settings", json={"ntfy_url": ""})
     assert admin_client.post("/api/earn/test-reminder").status_code == 400
+
+
+def test_one_topic_for_the_whole_hub(client):
+    from app.modules.trading.watcher import load_settings as trading_settings
+
+    with Session(get_engine()) as session:
+        save_settings(session, TradingSettings(ntfy_url=NTFY), None)
+        assert reminder.load_settings(session).ntfy_url == NTFY
+        changed = reminder.load_settings(session)
+        changed.ntfy_url = "https://ntfy.example/new"
+        reminder.save_settings(session, changed, None)
+        assert trading_settings(session).ntfy_url == "https://ntfy.example/new"
+        assert reminder.load_settings(session).ntfy_url == "https://ntfy.example/new"

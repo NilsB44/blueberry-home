@@ -126,7 +126,8 @@
 				</label>
 				<p class="muted small">
 					Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows
-					the name can read it. Empty: alerts only show on the trading page.
+					the name can read it. Empty: alerts only show on the trading page. This is the hub's one topic for every
+					push (earn apps, hub alerts, electricity), the same one as on the earn apps page.
 				</p>
 				<button type="button" class="ghost" disabled={busy} onclick={testAlert}>Send a test alert</button>
 			</div>

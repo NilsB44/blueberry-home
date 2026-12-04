@@ -37,18 +37,24 @@ class EarnSettings(BaseModel):
 
 
 def load_settings(session: Session) -> EarnSettings:
+    """The hub has one ntfy topic for every push, stored with the trading settings: this page and
+    the trading page both show and change it. A topic saved here before that is the fallback."""
     row = session.get(HubSetting, SETTINGS_KEY)
-    if row is None or not row.value:
-        # Until saved here, use the topic already set up for trading alerts.
-        return EarnSettings(ntfy_url=trading.load_settings(session).ntfy_url)
-    try:
-        return EarnSettings.model_validate_json(row.value)
-    except ValueError:
-        log.warning("Earn settings are unreadable; using the defaults")
-        return EarnSettings()
+    settings = EarnSettings()
+    if row is not None and row.value:
+        try:
+            settings = EarnSettings.model_validate_json(row.value)
+        except ValueError:
+            log.warning("Earn settings are unreadable; using the defaults")
+    settings.ntfy_url = trading.load_settings(session).ntfy_url or settings.ntfy_url
+    return settings
 
 
 def save_settings(session: Session, settings: EarnSettings, user_id: int | None) -> None:
+    shared = trading.load_settings(session)
+    if shared.ntfy_url != settings.ntfy_url:
+        shared.ntfy_url = settings.ntfy_url
+        trading.save_settings(session, shared, user_id)
     row = session.get(HubSetting, SETTINGS_KEY) or HubSetting(key=SETTINGS_KEY)
     row.value = settings.model_dump_json()
     row.changed_at = datetime.now(UTC)
