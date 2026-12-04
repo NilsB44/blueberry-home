@@ -13,7 +13,7 @@ phone (photos, videos, PDFs, anything), and pick them up on the laptop, or the o
 - The owner's My files has a **Project** folder with this repository's docs (setup backlog,
   milestones, plan, guides), refreshed on every update, so they can be read on the phone. It is
   replaced each time, so don't keep your own files in it.
-- Delete is permanent. The nightly backup (see `pi-setup.md`) is the safety net.
+- Delete is permanent, and there is no backup yet (see [BACKLOG.md](BACKLOG.md)).
 
 ## Where files live
 

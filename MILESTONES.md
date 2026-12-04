@@ -43,3 +43,6 @@ feature works belongs in the docs, not here.
 - 12-04 App in daily use. Honeygain's lucky pot is once per calendar day, resetting at midnight
   UTC (01:00 in Sweden in winter), not every 12 hours, so the daily reminder stays and is set to
   the morning.
+- 12-04 Phone alerts through ntfy: internet back after an outage, Pi hot or underpowered, disk
+  full, earn app stopped. Found the hub had no backup (docs said it did); a USB stick and a
+  nightly restic backup are next.

@@ -69,3 +69,11 @@ want fresh numbers; each import replaces the days it covers.
 4. Under **Profiles**, add your current photo order for each app, and a new version each time you
    change photos, so match rates can be compared per photo set.
 
+## 6. USB stick for nightly backups
+
+The hub has no backup yet: a dead SSD would lose the economy, goals, poker history and files.
+
+1. Buy a USB stick or small USB disk, 64 GB or more (about 100 kr).
+2. Plug it into one of the Pi's blue USB 3 ports.
+3. Tell Claude in the project chat. Claude then adds a nightly backup script (the database's own
+   safe copy plus `data/`, with restic) and puts the exact install commands here.
