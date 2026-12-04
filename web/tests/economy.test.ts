@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, sortHoldings, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -169,6 +169,17 @@ test('what was paid is the GAV per share, converted at today\'s rate; unknown wi
 	assert.equal(currencyOf(VOLVO), 'SEK');
 	assert.equal(currencyOf({ ...VOLVO, fx_epic: 'CS.D.EURSEK.CFD.IP' }), 'EUR');
 	assert.equal(currencyOf(BTC), 'other');
+});
+
+test('sorts holdings by value by default, those with nothing to sort by last', () => {
+	const list = [VOLVO, BTC, { ...VOLVO, name: 'Atlas', found: { symbol: 'A', name: '', type: '', sector: '', dividend_pct: 3, month: '' } }].map((h, i) => ({ h, i }));
+	const order = (by: Parameters<typeof sortHoldings>[1], value: (number | null)[], cost: (number | null)[]) =>
+		sortHoldings(list, by, value, cost).map((x) => x.i);
+	assert.deepEqual(order('value', [28000, 99000, null], [25000, 66000, null]), [1, 0, 2]);
+	assert.deepEqual(order('gain', [28000, 99000, 500], [25000, 66000, null]), [1, 0, 2]);
+	assert.deepEqual(order('gain_pct', [28000, 99000, 500], [20000, 90000, 1000]), [0, 1, 2]);
+	assert.deepEqual(order('dividend', [1, 1, 1], [null, null, null]), [2, 0, 1]);
+	assert.deepEqual(order('name', [1, 1, 1], [null, null, null]), [2, 1, 0]);
 });
 
 test('history counts only days with a price for every holding', () => {

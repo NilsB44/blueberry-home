@@ -25,6 +25,9 @@
 		valueHistory,
 		valueOf,
 		costOf,
+		sortHoldings,
+		SORTS,
+		type Sort,
 		CURRENCIES,
 		currencyOf,
 		record,
@@ -51,6 +54,7 @@
 	// the holdings only with Save holding, so a half-filled one never reaches the hub.
 	let hold = $state<number | null>(null);
 	let draft = $state<Holding | null>(null);
+	let sortBy = $state<Sort>('value');
 	let tried = $state(false);
 	function editHolding(i: number | null) {
 		hold = i;
@@ -591,10 +595,16 @@
 				</div>
 			{:else}
 				<div class="card stack">
-					<h2>Shares, indices and coins</h2>
+					<div class="row">
+						<h2>Shares, indices and coins</h2>
+						<label class="small">
+							Sort by
+							<select bind:value={sortBy}>{#each Object.entries(SORTS) as [k, label]}<option value={k}>{label}</option>{/each}</select>
+						</label>
+					</div>
 					{#each byAccount(e.holdings) as [account, list] (account)}
 						<p class="muted small">{account || 'No account'}</p>
-						{#each list as { h, i } (i)}
+						{#each sortHoldings(list, sortBy, values, costs) as { h, i } (i)}
 							<div class="item">
 								<span class="grow">
 									{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span>
