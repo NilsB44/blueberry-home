@@ -83,7 +83,7 @@
 	// the rest is worked out again once every holding there has a price.
 	function keepBalances(...names: (string | undefined)[]) {
 		for (const a of e!.accounts) if (a.name && names.includes(a.name)) a.rest = null;
-		if (syncAccounts(e!, eco.ph.prices)) record(e!);
+		syncAccounts(e!, eco.ph.prices), record(e!, undefined, eco.ph.prices);
 	}
 	function removeHolding(i: number) {
 		const [h] = e!.holdings.splice(i, 1);

@@ -1,7 +1,8 @@
 <script lang="ts">
 	/** What the money is in: everything owned, or one account, split by account, holding, type,
 	 * sector or region, as a donut and a list. Tap a part to see what is in it. */
-	import { AVANZA_BY_AGE, monthlyChange, pieces, project, sek, slices, type Economy, type Prices } from '#lib/economy.ts';
+	import { AVANZA_BY_AGE, monthlyChange, pieces, project, sek, shareHistory, slices, type Economy, type Piece, type Prices } from '#lib/economy.ts';
+	import LineChart from '#lib/LineChart.svelte';
 
 	let { e, prices }: { e: Economy; prices: Prices } = $props();
 
@@ -25,7 +26,8 @@
 	const accounts = $derived([...new Set(all.map((p) => p.account))]);
 	const one = $derived(scope === NO_PROPERTY ? '' : scope);
 	const property = $derived(new Set(e.accounts.filter((a) => a.kind === 'property').map((a) => a.name)));
-	const list = $derived(one ? all.filter((p) => p.account === one) : scope ? all.filter((p) => !property.has(p.account)) : all);
+	const keep = $derived((p: Piece) => (one ? p.account === one : !scope || !property.has(p.account)));
+	const list = $derived(all.filter(keep));
 	const name = $derived(one || (scope ? 'everything you own but property' : 'everything you own'));
 	const total = $derived(list.reduce((s, p) => s + p.value, 0));
 	// SEK a year in dividends, from what Yahoo Finance says each holding pays.
@@ -35,6 +37,8 @@
 	const starts = $derived(parts.map((_, i) => parts.slice(0, i).reduce((s, p) => s + p.share * 100, 0)));
 	const shown = $derived(parts.find((p) => p.label === (hover ?? picked)));
 	const color = (i: number, label: string) => (label === 'Other' || label === 'Not set' ? 'var(--muted)' : `var(--s${i + 1})`);
+	// Each part's share in every noted month, for the chart over time.
+	const over = $derived(shareHistory(e, keep, by, parts.map((p) => p.label)));
 	const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 	// The last year of monthly change, newest first, and the average month.
@@ -134,6 +138,16 @@
 				{/if}
 			{/each}
 		</div>
+		{#if over.length > 1}
+			<h3 class="small">Shares over time</h3>
+			<LineChart
+				label="Shares of each {by} by month"
+				x={over.map((m) => m.month)}
+				series={parts.map((p, i) => ({ label: p.label, color: color(i, p.label), values: over.map((m) => m.shares[p.label]) }))}
+				format={pct}
+			/>
+			<p class="muted small">From the note the page keeps of each month. Months before splits were noted show each account as one part.</p>
+		{/if}
 		{#if dividends > 0}
 			<p>Dividends about <strong>{sek(dividends)}</strong> a year <span class="muted small">· a {pct(dividends / total)} yield on all of it</span></p>
 		{/if}
