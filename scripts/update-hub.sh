@@ -16,8 +16,22 @@ installed="$(date -Iseconds)"
 [[ "${last_commit:-}" == "$commit" ]] && installed="$last_at"
 # Shown at the bottom of the hub's home page: the commit and when it was first installed.
 export HUB_VERSION="$commit · $(TZ=Europe/Stockholm date -d "$installed" '+%Y-%m-%d %H:%M')"
+# Keep what runs now as :previous, so a build that never turns healthy can be rolled back.
+for image in hub-api hub-web; do
+	docker image inspect "$image" >/dev/null 2>&1 && docker tag "$image" "$image:previous"
+done
 docker compose build --pull
-docker compose up -d
+if ! docker compose up -d --wait --wait-timeout 180; then
+	echo "The new version isn't healthy; going back to the previous one. API log:" >&2
+	docker compose logs --tail=40 api >&2 || true
+	for image in hub-api hub-web; do
+		docker image inspect "$image:previous" >/dev/null 2>&1 && docker tag "$image:previous" "$image"
+	done
+	docker compose up -d --wait --wait-timeout 180 || true
+	# Ends a pressed "Update now" on the Network page; no new version line, since none went in.
+	touch "$LOG"
+	exit 1
+fi
 docker image prune -f
 [[ "${last_commit:-}" == "$commit" ]] || echo "$installed $(git log -1 --format='%h %s')" >>"$LOG"
 # The log's time is when an update last finished, so the Network page knows "Update now" is done.

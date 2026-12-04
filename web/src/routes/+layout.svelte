@@ -13,7 +13,10 @@
 </script>
 
 {#if loadError}
-	<p class="auth error">{loadError}</p>
+	<div class="auth">
+		<p class="error">{loadError}</p>
+		<p>Reload in a minute. If it stays like this, see why on the Pi: <code>docker compose logs --tail=50 api</code></p>
+	</div>
 {:else if session.loaded}
 	{#if session.user}
 		<header>

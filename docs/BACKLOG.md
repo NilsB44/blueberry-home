@@ -9,6 +9,18 @@ add it here in the same PR. Remove an item once Nils says it is done.
 
 SSH to the Pi first for the Pi steps: `ssh hub`, then `cd ~/hub`.
 
+## Check the safer update on the Pi (after the 2026-12-04 outage)
+
+Once the "lock API versions" PR has merged, this replaces the hot fix with a proper build and
+tries the new health check and rollback:
+```bash
+docker compose version          # needs 2.20 or newer for --wait-timeout
+scripts/update-hub.sh
+docker compose ps               # the api line should say (healthy)
+```
+If the update ever fails from now on, the hub stays on the previous version and
+`journalctl -u hub-update -n 80` shows why.
+
 ## 1. Pi-hole (ad blocking and `hub.home` for every device)
 
 Full guide with the why: [pi-hole.md](pi-hole.md). It runs natively next to the hub, not in

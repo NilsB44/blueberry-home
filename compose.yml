@@ -74,6 +74,15 @@ services:
     # Not published: only reachable through Caddy.
     expose:
       - "8000"
+    # "Healthy" only once a real request succeeds. scripts/update-hub.sh waits for it and rolls
+    # back to the previous images if a new build never gets there.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 3s
     logging: *logging
 
 volumes:

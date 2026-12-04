@@ -1,14 +1,22 @@
 export class ApiError extends Error {
-	constructor(
-		public status: number,
-		message: string
-	) {
+	status: number;
+	constructor(status: number, message: string) {
 		super(message);
+		this.status = status;
 	}
 }
 
-async function errorFrom(res: Response): Promise<ApiError> {
-	let message = res.statusText;
+/** For an error without a message of its own: HTTP/2 responses carry no status text, so a crashed
+ * or restarting API used to show up as an empty message. */
+export function statusMessage(status: number): string {
+	if (status === 502 || status === 503 || status === 504)
+		return `the hub's API isn't answering (HTTP ${status}); it may still be starting after an update`;
+	if (status >= 500) return `the hub's API hit an error (HTTP ${status})`;
+	return `HTTP ${status}`;
+}
+
+export async function errorFrom(res: Response): Promise<ApiError> {
+	let message = res.statusText || statusMessage(res.status);
 	try {
 		const body = await res.json();
 		if (typeof body.detail === 'string') message = body.detail;
