@@ -77,3 +77,13 @@ The hub has no backup yet: a dead SSD would lose the economy, goals, poker histo
 2. Plug it into one of the Pi's blue USB 3 ports.
 3. Tell Claude in the project chat. Claude then adds a nightly backup script (the database's own
    safe copy plus `data/`, with restic) and puts the exact install commands here.
+
+## 7. Holdings: type each GAV and the Avanza balance once more
+
+The old "Paid in total" field is gone; each holding now takes its GAV (price per share, in its
+currency). On the economy page:
+
+1. **Holdings → ✎** on each holding: pick its currency (SEK, EUR or USD) and type its GAV as
+   Avanza shows it. Leave 0 if you don't know it; then no gain is shown.
+2. **Overview → Avanza → edit**: type the balance Avanza shows (all of it, funds included) and
+   save. From then on new holdings break that balance down instead of adding to it.

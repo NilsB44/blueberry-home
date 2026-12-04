@@ -48,3 +48,6 @@ feature works belongs in the docs, not here.
   nightly restic backup are next.
 - 12-04 Tomorrow's cheapest three electricity hours pushed to the phone each afternoon.
 - 12-04 One ntfy topic for every push from the hub; the trading and earn pages edit the same one.
+- 12-04 Holdings take a GAV per share in their own currency (SEK, EUR or USD picked from a list),
+  and show no gain without one. A holding added to an account like Avanza now breaks down its
+  balance in the analysis instead of adding to it; the balance still follows the prices.

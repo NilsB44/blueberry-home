@@ -22,7 +22,8 @@ export const SECTORS = [
 ];
 export const REGIONS = ['Sweden', 'Nordics', 'Europe', 'North America', 'Asia', 'Emerging markets', 'Global'];
 // rest: for an account that holdings count toward, the part of its balance they don't cover (cash,
-// funds not on IG), so the balance follows their prices. Its tags describe that part.
+// funds not on IG), so the balance follows their prices. Its tags describe that part. null: worked
+// out from the balance once its holdings all have a price, so adding one never changes the balance.
 export type Account = Tags & {
 	name: string;
 	kind: AccountKind;
@@ -30,7 +31,7 @@ export type Account = Tags & {
 	monthly?: number;
 	since?: string | null;
 	icon?: string | null;
-	rest?: number;
+	rest?: number | null;
 };
 export type Subscription = { name: string; price: number; period: 'month' | 'year'; icon?: string | null };
 export type Rules = {
@@ -59,7 +60,8 @@ export type Growth = { return_pct: number; dividend_pct: number };
 // One month's totals, noted when the page is opened, for each goal's history.
 // balances: each account's value by name, loans as what is owed.
 export type Snapshot = { month: string; balances: Record<string, number> };
-// A share, index or coin priced daily from IG. epic: IG's id for its market. cost: SEK paid for all of it.
+// A share, index or coin priced daily from IG. epic: IG's id for its market. gav: the average
+// price paid per share, in its currency (0: not known).
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
 // (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
 // What Yahoo Finance says a holding is, and the month it was asked (YYYY-MM), to ask again next month.
@@ -73,7 +75,7 @@ export type Holding = Tags & {
 	found?: Found | null;
 	epic: string;
 	quantity: number;
-	cost: number;
+	gav: number;
 	fx_epic: string;
 	scale: number;
 	account: string;
@@ -463,13 +465,26 @@ export function valueOf(h: Holding, prices: Prices, day?: string) {
 	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
 }
 
+/** What was paid for a holding in SEK: its GAV, converted at today's rate. null when its GAV or
+ * that rate isn't known, so no gain is shown. */
+export function costOf(h: Holding, prices: Prices) {
+	const fx = h.fx_epic ? priceOn(prices, h.fx_epic) : 1;
+	return h.gav > 0 && fx !== null ? h.quantity * h.gav * fx : null;
+}
+
+// IG's market for each currency's price in SEK; SEK needs none.
+export const CURRENCIES: Record<string, string> = { SEK: '', EUR: 'CS.D.EURSEK.CFD.IP', USD: 'CS.D.USDSEK.CFD.IP' };
+
+/** The currency a holding is priced in, like EUR; 'other' for one found by search. */
+export const currencyOf = (h: Holding) => Object.keys(CURRENCIES).find((c) => CURRENCIES[c] === h.fx_epic) ?? 'other';
+
 /** What a holding still needs before it can be saved, in plain words. Empty when it is ready. */
 export function missing(h: Holding): string[] {
 	const out: string[] = [];
 	if (!h.name?.trim()) out.push('A name, like Cencora.');
 	if (!(h.quantity > 0)) out.push('How many you own, more than 0.');
 	if (!h.epic && !(h.value! > 0)) out.push('Its IG market (press Find market), or its value typed by hand.');
-	if (h.cost != null && !(h.cost >= 0)) out.push('What you paid, 0 or more.');
+	if (h.gav != null && !(h.gav >= 0)) out.push('A GAV of 0 or more (0: not known).');
 	if (!(h.scale > 0)) out.push('A scale above 0 (normally 1).');
 	if (h.alert_pct != null && !(h.alert_pct >= 0)) out.push('An alert % of 0 or more (0: no alert).');
 	if (!(Number.isInteger(h.alert_days) && h.alert_days >= 1 && h.alert_days <= 365)) out.push('Alert days from 1 to 365.');
@@ -501,12 +516,14 @@ export function heldValue(e: Economy, account: string, prices: Prices) {
 	return !values.length || values.some((v) => v === null) ? null : values.reduce((s: number, v) => s + v!, 0);
 }
 
-/** Sets each account that holdings name to their value today plus its rest. Returns whether anything changed. */
+/** Sets each account that holdings name to their value today plus its rest; a rest not yet worked
+ * out becomes what the balance has beyond them, keeping the balance. Returns whether anything changed. */
 export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 	let changed = false;
 	for (const a of e.accounts) {
 		const held = heldValue(e, a.name, prices);
 		if (held === null) continue;
+		if (a.rest === null) (a.rest = Math.round(current(a, today) - held)), (changed = true);
 		const sum = Math.round(held + (a.rest ?? 0));
 		if (sum !== a.balance || a.since !== today) (a.balance = sum), (a.since = today), (changed = true);
 	}

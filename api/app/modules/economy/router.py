@@ -45,8 +45,9 @@ class Account(BaseModel):
     since: date | None = None
     icon: Icon = None
     # With holdings counting toward it: the part of the balance they don't cover, so the balance
-    # follows their prices. Its tags describe that part.
-    rest: Amount = 0
+    # follows their prices. Its tags describe that part. None: worked out by the web app from the
+    # balance once its holdings all have a price, so adding one never changes the balance.
+    rest: Amount | None = 0
     type: Tag = ""
     sector: Tag = ""
     region: Tag = ""
@@ -162,8 +163,8 @@ class Holding(BaseModel):
     market_name: Annotated[str, Field(max_length=100)] = ""
     fx_name: Annotated[str, Field(max_length=100)] = ""
     quantity: Amount
-    # What was paid for all of it, in SEK, for the gain.
-    cost: Positive = 0
+    # GAV: the average price paid per share, in its currency (see fx_epic). 0: unknown.
+    gav: Positive = 0
     # For a market quoted in another currency: IG's market for that currency in SEK, e.g. USD/SEK.
     fx_epic: Epic = ""
     # IG's price times this is the price in the market's currency, e.g. 0.01 for prices in cents.
