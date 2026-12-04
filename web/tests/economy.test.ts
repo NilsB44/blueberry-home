@@ -384,6 +384,10 @@ test('works out a holding\'s type and region from its market and currency', () =
 	assert.equal(autoTags({ ...VOLVO, fx_epic: 'CS.D.USDSEK.CFD.IP' }).region, 'North America');
 	assert.equal(autoTags({ ...VOLVO, fx_epic: 'X', fx_name: 'EUR/SEK' }).region, 'Europe');
 	assert.deepEqual(autoTags({ ...VOLVO, epic: '', value: 1 }), { type: 'Fund', sector: 'Not set', region: 'Not set' });
+	// Where Yahoo says it trades wins over its currency.
+	const found = { symbol: 'VIE.PA', name: '', type: 'Stock', sector: 'Utilities', region: 'Europe', dividend_pct: 0, month: '' };
+	assert.equal(autoTags({ ...VOLVO, found }).region, 'Europe');
+	assert.equal(autoTags({ ...VOLVO, found: { ...found, region: '' } }).region, 'Sweden');
 	// A picked tag wins.
 	const e = { accounts: [], holdings: [{ ...VOLVO, account: '', region: 'Global' }] } as unknown as Economy;
 	assert.equal(pieces(e, PRICES)[0].region, 'Global');
@@ -405,7 +409,7 @@ test('monthly change takes the savings off and skips accounts not noted both mon
 });
 
 test('the dividend yield weighs each holding by its value, the rest of growing accounts paying none', () => {
-	const found = { symbol: 'V', name: 'Volvo', type: 'Stock', sector: 'Industrials', dividend_pct: 2, month: '2026-12' };
+	const found = { symbol: 'V', name: 'Volvo', type: 'Stock', sector: 'Industrials', region: 'Sweden', dividend_pct: 2, month: '2026-12' };
 	const e = {
 		accounts: [
 			{ name: 'ISK', kind: 'investment', balance: 56000, rest: 28000 },
@@ -422,6 +426,8 @@ test('the dividend yield weighs each holding by its value, the rest of growing a
 	assert.equal(toLookUp(e.holdings, '2026-12-20').length, 0);
 	assert.equal(toLookUp(e.holdings, '2027-01-01').length, 1);
 	assert.equal(toLookUp([{ ...e.holdings[0], yahoo: 'VOLV-B.ST' }], '2026-12-20').length, 1);
+	// And once more when it was asked before Yahoo gave regions.
+	assert.equal(toLookUp([{ ...e.holdings[0], found: { ...found, region: undefined } }], '2026-12-20').length, 1);
 });
 
 test('the overview leaves property out only when it is turned off', () => {

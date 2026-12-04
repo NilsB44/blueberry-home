@@ -41,6 +41,27 @@ SECTORS = {
 }
 
 
+# Where a share trades, from its symbol's ending (Yahoo's exchange suffix), as the analysis tab's
+# regions name them. A share with no ending trades in the US.
+REGIONS = {
+    "ST": "Sweden",
+    **dict.fromkeys(("HE", "CO", "OL", "IC"), "Nordics"),
+    **dict.fromkeys(
+        ("PA", "DE", "F", "AS", "BR", "MI", "MC", "L", "SW", "VI", "LS", "IR", "WA"), "Europe"
+    ),
+    **dict.fromkeys(("TO", "V", "NE"), "North America"),
+    **dict.fromkeys(("T", "HK", "SS", "SZ", "KS", "TW", "SI"), "Asia"),
+}
+
+
+def region(symbol: str, kind: str) -> str:
+    """Where a stock or ETF trades, like Sweden for VOLV-B.ST; "" when it can't be told."""
+    if kind not in ("EQUITY", "ETF"):
+        return ""
+    _, dot, suffix = symbol.rpartition(".")
+    return REGIONS.get(suffix.upper(), "") if dot else "North America"
+
+
 class YahooError(Exception):
     """A short reason safe to show the owner."""
 
@@ -95,8 +116,8 @@ def dividend_pct(client: httpx.Client, symbol: str) -> tuple[float, str]:
 
 
 def look_up(name: str, symbol: str = "") -> dict:
-    """A holding's symbol, Yahoo's name for it, type, sector and dividend yield. With a symbol,
-    that one; otherwise Yahoo's best match for the name."""
+    """A holding's symbol, Yahoo's name for it, type, sector, region and dividend yield. With a
+    symbol, that one; otherwise Yahoo's best match for the name."""
     with make_client() as client:
         quote = {} if symbol else find(client, name)
         symbol = symbol or quote["symbol"]
@@ -116,5 +137,6 @@ def look_up(name: str, symbol: str = "") -> dict:
         "name": quote.get("longname") or quote.get("shortname") or yahoo_name,
         "type": KINDS.get(quote.get("quoteType", ""), ""),
         "sector": SECTORS.get(quote.get("sector", ""), ""),
+        "region": region(symbol, quote.get("quoteType", "")),
         "dividend_pct": pct,
     }

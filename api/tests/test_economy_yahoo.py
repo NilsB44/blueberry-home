@@ -57,6 +57,7 @@ def test_finds_a_holding_by_name_with_its_sector_and_last_years_dividends(admin_
         "name": "Cencora, Inc.",
         "type": "Stock",
         "sector": "Health care",
+        "region": "North America",
         "dividend_pct": 1.0,
         "month": "",
     }
@@ -68,6 +69,15 @@ def test_a_symbol_given_is_used_as_is(admin_client, world):
     world.quotes = [{"symbol": "COR-X", "quoteType": "EQUITY"}, COR]
     r = admin_client.post("/api/economy/lookup", json={"name": "Cencora", "symbol": "COR"})
     assert r.json()["symbol"] == "COR" and r.json()["sector"] == "Health care"
+
+
+def test_the_region_comes_from_where_it_trades():
+    assert yahoo.region("VOLV-B.ST", "EQUITY") == "Sweden"
+    assert yahoo.region("VIE.PA", "EQUITY") == "Europe"
+    assert yahoo.region("NOKIA.HE", "EQUITY") == "Nordics"
+    assert yahoo.region("COR", "EQUITY") == "North America"
+    assert yahoo.region("BTC-USD", "CRYPTOCURRENCY") == ""
+    assert yahoo.region("X.XX", "EQUITY") == ""
 
 
 def test_says_why_when_yahoo_fails_or_finds_nothing(admin_client, world):
