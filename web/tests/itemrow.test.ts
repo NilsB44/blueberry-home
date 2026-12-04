@@ -19,7 +19,8 @@ async function itemRow(): Promise<any> {
 const html = async (props: Record<string, unknown>) => {
 	const children = createRawSnippet(() => ({ render: () => '<span class="grow">Spotify</span>' }));
 	const { body } = render(await itemRow(), { props: { name: 'Spotify', children, ...props } });
-	return body.replace(/<!--.*?-->/g, '');
+	// Svelte's own <!--[--> markers stay in: the checks below look past them.
+	return body;
 };
 
 test('edit and remove sit together at the end of the row, remove after edit', async () => {
