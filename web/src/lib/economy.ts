@@ -498,6 +498,26 @@ export function byAccount(holdings: Holding[]) {
 	return [...groups].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)));
 }
 
+export const SORTS = { value: 'Value', gain: 'Gain', gain_pct: 'Gain %', dividend: 'Dividend %', name: 'Name' } as const;
+export type Sort = keyof typeof SORTS;
+
+/** Holdings in the order picked: the biggest first, by name A to Z; those with nothing to sort by
+ * (no price, no GAV) last. value and cost: each holding's in SEK by its place in the list. */
+export function sortHoldings<T extends { h: Holding; i: number }>(list: T[], by: Sort, value: (number | null)[], cost: (number | null)[]) {
+	const key = ({ h, i }: T): number | null => {
+		const v = value[i], c = cost[i];
+		if (by === 'value') return v;
+		if (by === 'dividend') return h.found?.dividend_pct ?? null;
+		if (v === null || c === null) return null;
+		return by === 'gain' ? v - c : c > 0 ? (v - c) / c : null;
+	};
+	if (by === 'name') return [...list].sort((a, b) => a.h.name.localeCompare(b.h.name));
+	return [...list].sort((a, b) => {
+		const x = key(a), y = key(b);
+		return x === null ? (y === null ? 0 : 1) : y === null ? -1 : y - x;
+	});
+}
+
 /** All holdings' value in SEK, on each day that has prices for every one of them. */
 export function valueHistory(holdings: Holding[], prices: Prices) {
 	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[h.epic] ?? {})))].sort();
