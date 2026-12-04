@@ -271,19 +271,6 @@
 	margin: 0.25rem 0 0;
 	padding-left: 1.2rem;
 }
-/* A saved entry shown as one static row, with small edit and remove icons at its end. */
-.econ .item {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	padding: 0.5rem 0;
-	border-bottom: 1px solid var(--border);
-}
-.econ .item .grow {
-	flex: 1;
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
 .econ .icon {
 	flex: none;
 	width: 2.25rem;
