@@ -20,13 +20,11 @@
 	import type { Overview } from '#lib/network.ts';
 	import { STATUS_LABEL, type Schedule } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { parseMilestones } from '#lib/milestones.ts';
 	import milestonesText from '../../../MILESTONES.md?raw';
 
-	// "- 2026-10-12 Text" lines from MILESTONES.md, baked in at build time.
-	const milestones = [...milestonesText.matchAll(/^- (\d{4}-\d{2}-\d{2}) (.+)$/gm)].map((m) => ({
-		date: m[1],
-		text: m[2]
-	}));
+	// Baked in at build time.
+	const milestones = parseMilestones(milestonesText);
 	// "abc1234 · 2026-11-23 14:05": the commit and when it was installed (Stockholm time),
 	// set by scripts/update-hub.sh.
 	const version = import.meta.env.VITE_HUB_VERSION;
