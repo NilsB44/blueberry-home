@@ -16,6 +16,7 @@
 	import { when } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import UpdateNow from '#lib/UpdateNow.svelte';
+	import ItemRow from '#lib/ItemRow.svelte';
 
 	const STRIP_HOURS = 48;
 
@@ -29,6 +30,10 @@
 	let editing = $state<string | null>(null);
 	let draft = $state('');
 	let showOffline = $state(false);
+	// When the Pi's heat and disks are pushed to the phone; a copy while it's being edited.
+	type Limits = { hot_c: number; disk_pct: number };
+	let limits = $state<Limits | null>(null);
+	let limitDraft = $state<Limits | null>(null);
 
 	const admin = $derived(session.user?.is_admin ?? false);
 	const owner = $derived(session.user?.is_owner ?? false);
@@ -43,7 +48,7 @@
 				api<History>(`/network/history?days=7`)
 			]);
 			if (admin) devices = await api<Device[]>('/network/devices');
-			if (owner) jobs = await api<Job[]>('/network/jobs');
+			if (owner) [jobs, limits] = await Promise.all([api<Job[]>('/network/jobs'), api<Limits>('/network/alerts')]);
 			error = '';
 		} catch (e) {
 			// The hub restarts during an update, so a missed refresh then is expected.
@@ -59,6 +64,17 @@
 		const timer = setInterval(load, updating ? 10_000 : 60_000);
 		return () => clearInterval(timer);
 	});
+
+	async function saveLimits(ev: SubmitEvent) {
+		ev.preventDefault();
+		try {
+			limits = await api<Limits>('/network/alerts', { method: 'PUT', json: limitDraft });
+			limitDraft = null;
+			error = '';
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
 
 	async function speedtest() {
 		testing = true;
@@ -336,6 +352,24 @@
 			{/each}
 			{#if h.throttled_since_boot.length && !h.throttled_now.length}
 				<p class="muted small">Since it started: {h.throttled_since_boot.join(', ')}.</p>
+			{/if}
+			{#if limitDraft}
+				<form class="limits" onsubmit={saveLimits}>
+					<label>Push when hotter than, °C <input type="number" min="50" max="95" bind:value={limitDraft.hot_c} required /></label>
+					<label>Push when a disk is fuller than, % <input type="number" min="50" max="99" bind:value={limitDraft.disk_pct} required /></label>
+					<div class="buttons">
+						<button>Save</button>
+						<button type="button" class="ghost" onclick={() => (limitDraft = null)}>Cancel</button>
+					</div>
+				</form>
+			{:else if limits}
+				<ItemRow name="the phone alerts" onedit={() => (limitDraft = { ...limits! })}>
+					<span>🔔</span>
+					<span class="grow">
+						Phone alerts
+						<br /><span class="muted small">Over {limits.hot_c} °C, or a disk over {limits.disk_pct}% full</span>
+					</span>
+				</ItemRow>
 			{/if}
 			{#if overview.deploys.versions}
 				{@const d = overview.deploys}
@@ -682,5 +716,17 @@
 		display: block;
 		text-decoration: none;
 		padding: 0.75rem 1rem;
+	}
+	.limits {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.limits label {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.limits .buttons {
+		display: flex;
+		gap: 0.6rem;
 	}
 </style>

@@ -11,6 +11,7 @@ import logging
 from datetime import UTC, datetime
 
 import httpx
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app.modules.earn import reminder
@@ -21,6 +22,32 @@ from app.modules.security.models import HubSetting
 log = logging.getLogger(__name__)
 
 SENT_KEY = "alerts_sent"
+LIMITS_KEY = "alert_limits"
+
+
+class Limits(BaseModel):
+    """When the Pi's temperature and disks are pushed; changed under The Pi on the network page."""
+
+    hot_c: int = Field(default=health.TEMP_HOT_C, ge=50, le=95)
+    disk_pct: int = Field(default=round(health.DISK_WARN * 100), ge=50, le=99)
+
+
+def load_limits(session: Session) -> Limits:
+    row = session.get(HubSetting, LIMITS_KEY)
+    try:
+        return Limits.model_validate_json(row.value) if row and row.value else Limits()
+    except ValueError:
+        log.warning("Alert limits are unreadable; using the defaults")
+        return Limits()
+
+
+def save_limits(session: Session, limits: Limits, user_id: int | None) -> None:
+    row = session.get(HubSetting, LIMITS_KEY) or HubSetting(key=LIMITS_KEY)
+    row.value = limits.model_dump_json()
+    row.changed_at = datetime.now(UTC)
+    row.changed_by = user_id
+    session.add(row)
+    session.commit()
 
 
 def push(session: Session, title: str, message: str, tags: str = "warning") -> bool:
@@ -38,17 +65,17 @@ def push(session: Session, title: str, message: str, tags: str = "warning") -> b
     return True
 
 
-def problems() -> dict[str, str]:
+def problems(limits: Limits) -> dict[str, str]:
     """What's wrong right now: a short id for each problem, and the message for the phone."""
     found: dict[str, str] = {}
     pi = health.read()
-    if pi.temperature_c is not None and pi.temperature_c >= health.TEMP_HOT_C:
+    if pi.temperature_c is not None and pi.temperature_c >= limits.hot_c:
         found["hot"] = f"The Pi is running hot at {pi.temperature_c:.0f} °C. Check the fan."
     if "under-voltage" in pi.throttled_now:
         found["power"] = "The Pi's power supply is too weak. Use the official 27 W one."
     for d in pi.disks:
-        if d.total_bytes and d.free_bytes / d.total_bytes < 1 - health.DISK_WARN:
-            found[f"disk:{d.label}"] = f"{d.label}: the disk is over {health.DISK_WARN:.0%} full."
+        if d.total_bytes and 1 - d.free_bytes / d.total_bytes > limits.disk_pct / 100:
+            found[f"disk:{d.label}"] = f"{d.label}: the disk is over {limits.disk_pct}% full."
 
     earn = read_status()
     if earn.generated_at is not None and earn.stale:
@@ -67,7 +94,7 @@ def check(session: Session) -> None:
         sent = set(json.loads(row.value or "[]"))
     except ValueError:
         sent = set()
-    now = problems()
+    now = problems(load_limits(session))
     # A problem that has cleared may be pushed again; one that couldn't be sent is tried again.
     keep = {key for key in sent if key in now}
     for key, message in now.items():
