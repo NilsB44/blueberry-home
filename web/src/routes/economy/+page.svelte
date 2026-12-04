@@ -41,6 +41,7 @@
 		KIND_ICON
 	} from '#lib/economy.ts';
 	import EntryIcon from '#lib/EntryIcon.svelte';
+	import ItemRow from '#lib/ItemRow.svelte';
 	import Analysis from '#lib/Analysis.svelte';
 	import { useEconomy, type PriceHistory } from '#lib/economyStore.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -406,7 +407,7 @@
 				</p>
 				{#each e.accounts as a, i (i)}
 					{#if acct?.i === i}{@render accountForm()}{:else}
-						<div class="item">
+						<ItemRow name={a.name} onedit={() => editAccount(i)} onremove={() => (e!.accounts.splice(i, 1), (acct = null))}>
 							<EntryIcon icon={a.icon} fallback={KIND_ICON[a.kind]} />
 							<span class="grow">
 								{a.name} <span class="muted small">· {KINDS.find((k) => k.id === a.kind)?.label}</span>
@@ -415,9 +416,7 @@
 									>{/if}
 							</span>
 							<span class="num">{a.kind === 'loan' ? '−' : ''}{sek(current(a))}</span>
-							<button type="button" class="ghost icon" onclick={() => editAccount(i)} aria-label="Edit {a.name}" title="Edit">✎</button>
-							<button type="button" class="ghost icon" onclick={() => (e!.accounts.splice(i, 1), (acct = null))} aria-label="Remove {a.name}" title="Remove">✕</button>
-						</div>
+						</ItemRow>
 					{/if}
 				{/each}
 				{#if acct?.i === null}{@render accountForm()}{:else}
@@ -605,7 +604,7 @@
 					{#each byAccount(e.holdings) as [account, list] (account)}
 						<p class="muted small">{account || 'No account'}</p>
 						{#each sortHoldings(list, sortBy, values, costs) as { h, i } (i)}
-							<div class="item">
+							<ItemRow name={h.name} onedit={() => editHolding(i)} onremove={() => removeHolding(i)}>
 								<span class="grow">
 									{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span>
 									{#if h.found?.dividend_pct}
@@ -624,9 +623,7 @@
 											>{/if}
 									{:else}<span class="muted">{h.epic ? 'no price yet' : 'no market'}</span>{/if}
 								</span>
-								<button type="button" class="ghost icon" onclick={() => editHolding(i)} aria-label="Edit {h.name}" title="Edit">✎</button>
-								<button type="button" class="ghost icon" onclick={() => removeHolding(i)} aria-label="Remove {h.name}" title="Remove">✕</button>
-							</div>
+							</ItemRow>
 						{/each}
 					{:else}
 						<p class="muted">No holdings yet. Add each share, fund or coin you own to follow its value.</p>
@@ -645,16 +642,14 @@
 			<div class="card stack">
 				{#each e.subscriptions as s, i (i)}
 					{#if sub?.i === i}{@render subForm()}{:else}
-						<div class="item">
+						<ItemRow name={s.name} onedit={() => (sub = { i, d: { ...$state.snapshot(s) }, tried: false })} onremove={() => (e!.subscriptions.splice(i, 1), (sub = null))}>
 							<EntryIcon icon={s.icon} fallback="🔁" />
 							<span class="grow">{s.name || 'Unnamed'}</span>
 							<span class="num">
 								{sek(s.price)} <span class="muted small">a {s.period}</span>
 								{#if s.period === 'year'}<br /><span class="muted small">{sek(monthly(s))} a month</span>{/if}
 							</span>
-							<button type="button" class="ghost icon" onclick={() => (sub = { i, d: { ...$state.snapshot(s) }, tried: false })} aria-label="Edit {s.name}" title="Edit">✎</button>
-							<button type="button" class="ghost icon" onclick={() => (e!.subscriptions.splice(i, 1), (sub = null))} aria-label="Remove {s.name}" title="Remove">✕</button>
-						</div>
+						</ItemRow>
 					{/if}
 				{/each}
 				{#if sub?.i === null}{@render subForm()}{:else}

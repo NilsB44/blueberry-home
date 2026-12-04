@@ -4,6 +4,7 @@
 	import { when } from '#lib/security.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import EntryIcon from '#lib/EntryIcon.svelte';
+	import ItemRow from '#lib/ItemRow.svelte';
 
 	type App = {
 		installed: boolean;
@@ -29,6 +30,8 @@
 	let settings = $state<Settings | null>(null);
 	let notice = $state('');
 	let busy = $state(false);
+	// The reminder's settings while they're open for editing, so Cancel leaves them as saved.
+	let draft = $state<Settings | null>(null);
 
 	async function run(fn: () => Promise<void>) {
 		busy = true;
@@ -46,8 +49,8 @@
 	function save(e: SubmitEvent) {
 		e.preventDefault();
 		run(async () => {
-			settings = await api<Settings>('/earn/settings', { method: 'PUT', json: settings });
-			notice = 'Saved.';
+			settings = await api<Settings>('/earn/settings', { method: 'PUT', json: draft });
+			draft = null;
 		});
 	}
 
@@ -153,32 +156,52 @@
 			{/each}
 		{/if}
 		{#if settings}
-			<form class="card stack" onsubmit={save}>
-				<h2>Lucky pot reminder</h2>
-				<label class="inline">
-					<input type="checkbox" bind:checked={settings.reminder} /> Remind me to open Honeygain's lucky pot every day
-				</label>
-				<label>
-					From (hour, 0 to 23)
-					<input type="number" min="0" max="23" bind:value={settings.reminder_hour} required />
-				</label>
-				<label class="wide">
-					ntfy topic URL
-					<input type="url" bind:value={settings.ntfy_url} placeholder="https://ntfy.sh/a-long-random-name" maxlength="200" />
-				</label>
-				<p class="muted small">
-					The pot can be opened once per day, from midnight UTC (01:00 in Swedish winter, 02:00 in summer), so a
-					morning hour catches every one. Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows the
-					name can read it. Tapping the reminder opens the Honeygain dashboard. The hub doesn't open the pot itself:
-					Honeygain's terms forbid bots, and a ban would cost the whole balance. It's the hub's one topic for every push, the same one as on the trading page: it also gets the hub's alerts
-					(internet back after an outage, the Pi too hot, an earn app stopped) and tomorrow's cheapest electricity hours.
-				</p>
+			<div class="card stack">
+				{#if draft}
+					<form class="stack" onsubmit={save}>
+						<h2>Lucky pot reminder</h2>
+						<label class="inline">
+							<input type="checkbox" bind:checked={draft.reminder} /> Remind me to open Honeygain's lucky pot every day
+						</label>
+						<label>
+							From (hour, 0 to 23)
+							<input type="number" min="0" max="23" bind:value={draft.reminder_hour} required />
+						</label>
+						<label class="wide">
+							ntfy topic URL
+							<input type="url" bind:value={draft.ntfy_url} placeholder="https://ntfy.sh/a-long-random-name" maxlength="200" />
+						</label>
+						<div class="row">
+							<button disabled={busy}>Save</button>
+							<button type="button" class="ghost" onclick={() => (draft = null)}>Cancel</button>
+						</div>
+					</form>
+				{:else}
+					<ItemRow name="the lucky pot reminder" onedit={() => (draft = { ...settings! })}>
+						<span>🍀</span>
+						<span class="grow">
+							Lucky pot reminder
+							<br /><span class="muted small">Every day from {String(settings.reminder_hour).padStart(2, '0')}:00</span>
+						</span>
+						<span class="pill" class:ok={settings.reminder && settings.ntfy_url}>{settings.reminder && settings.ntfy_url ? 'On' : 'Off'}</span>
+						{#snippet details()}
+							<p class="muted small">
+								The pot can be opened once per day, from midnight UTC (01:00 in Swedish winter, 02:00 in summer), so a
+								morning hour catches every one. Tapping the reminder opens the Honeygain dashboard. The hub doesn't open
+								the pot itself: Honeygain's terms forbid bots, and a ban would cost the whole balance.
+							</p>
+							<p class="muted small">
+								{#if settings!.ntfy_url}Sent to <code>{settings!.ntfy_url}</code>{:else}No ntfy topic set yet: add it with the edit icon{/if}.
+								Install the ntfy app and subscribe to a topic with a long random name; anyone who knows the name can read it.
+								It's the hub's one topic for every push: it also gets the hub's alerts (internet back after an outage, the
+								Pi too hot, an earn app stopped) and tomorrow's cheapest electricity hours.
+							</p>
+							<button type="button" class="ghost" disabled={busy || !settings!.ntfy_url} onclick={testReminder}>Send a test</button>
+						{/snippet}
+					</ItemRow>
+				{/if}
 				{#if notice}<p class="muted small">{notice}</p>{/if}
-				<div class="row">
-					<button disabled={busy}>Save</button>
-					<button type="button" class="ghost" disabled={busy || !settings.ntfy_url} onclick={testReminder}>Send a test</button>
-				</div>
-			</form>
+			</div>
 		{/if}
 		<p class="muted small">
 			Earnings and how many requests each app handled are only on the apps' own dashboards: they
