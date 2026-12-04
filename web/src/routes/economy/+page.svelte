@@ -24,6 +24,11 @@
 		trend,
 		valueHistory,
 		valueOf,
+		costOf,
+		CURRENCIES,
+		currencyOf,
+		record,
+		syncAccounts,
 		type Economy,
 		type Holding,
 		type Subscription,
@@ -51,7 +56,7 @@
 		hold = i;
 		draft =
 			i === null
-				? { name: '', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 }
+				? { name: '', epic: '', quantity: 0, gav: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 }
 				: { ...$state.snapshot(e!.holdings[i]) };
 		tried = false;
 		finding = null;
@@ -60,12 +65,26 @@
 		tried = true;
 		if (missing(draft!).length) return;
 		const d = $state.snapshot(draft!) as Holding;
-		(d.name = d.name.trim()), (d.cost ||= 0), (d.alert_pct ||= 0), (d.value = d.epic ? 0 : d.value || 0);
+		(d.name = d.name.trim()), (d.gav ||= 0), (d.alert_pct ||= 0), (d.value = d.epic ? 0 : d.value || 0);
+		const was = hold === null ? null : e!.holdings[hold];
 		if (hold === null) e!.holdings.push(d);
 		else e!.holdings[hold] = d;
+		keepBalances(was?.account, d.account);
 		(draft = null), (finding = null);
 		// A new holding, or a changed Yahoo symbol, is looked up now rather than next month.
 		eco.lookUp(e!);
+	}
+
+	// A holding added, changed or removed breaks down its account's balance rather than changing it:
+	// the rest is worked out again once every holding there has a price.
+	function keepBalances(...names: (string | undefined)[]) {
+		for (const a of e!.accounts) if (a.name && names.includes(a.name)) a.rest = null;
+		if (syncAccounts(e!, eco.ph.prices)) record(e!);
+	}
+	function removeHolding(i: number) {
+		const [h] = e!.holdings.splice(i, 1);
+		keepBalances(h.account);
+		draft = null;
 	}
 
 	// Every holding's dividend and sector from Yahoo Finance now, rather than once a month.
@@ -148,7 +167,7 @@
 		(d.name = d.name.trim()), (d.monthly ||= 0), (d.since = isoDate()), (d.icon = d.icon?.trim() || null);
 		// Typed with holdings counting toward it: the part they don't cover stays as its rest.
 		const held = heldValue(e!, d.name, eco.ph.prices);
-		d.rest = held === null ? 0 : Math.round(d.balance - held);
+		d.rest = held === null ? null : Math.round(d.balance - held);
 		if (acct!.i === null) e!.accounts.push(d);
 		else e!.accounts[acct!.i] = d;
 		acct = null;
@@ -405,8 +424,11 @@
 			{@const values = e.holdings.map((h) => valueOf(h, eco.ph.prices))}
 			{@const value = values.reduce((s: number, v) => s + (v ?? 0), 0)}
 			{@const unpriced = values.filter((v) => v === null).length}
-			<!-- Only what has a price counts, so a missing price never reads as a loss. -->
-			{@const cost = e.holdings.reduce((s, h, i) => s + (values[i] === null ? 0 : h.cost), 0)}
+			{@const costs = e.holdings.map((h) => costOf(h, eco.ph.prices))}
+			<!-- The gain counts only holdings with both a price and a GAV, so a missing one never reads as a gain or loss. -->
+			{@const both = values.map((v, i) => v !== null && costs[i] !== null)}
+			{@const cost = costs.reduce((s: number, c, i) => s + (both[i] ? c! : 0), 0)}
+			{@const paidValue = values.reduce((s: number, v, i) => s + (both[i] ? v! : 0), 0)}
 			{@const hist = valueHistory(e.holdings, eco.ph.prices)}
 			{@const hc = chart(hist.map((x) => x.value), cost, Math.max(1, hist.length - 1))}
 			<div class="card stack">
@@ -420,9 +442,9 @@
 					<p class="muted small">{unpriced} without a price yet {unpriced === 1 ? 'is' : 'are'} left out.</p>
 				{/if}
 				{#if cost > 0}
-					<p class={value >= cost ? 'ok' : 'no'}>
-						{value >= cost ? '+' : '−'}{sek(Math.abs(value - cost))}
-						<span class="muted small">({Math.round(((value - cost) / cost) * 1000) / 10}%) on {sek(cost)} paid</span>
+					<p class={paidValue >= cost ? 'ok' : 'no'}>
+						{paidValue >= cost ? '+' : '−'}{sek(Math.abs(paidValue - cost))}
+						<span class="muted small">({Math.round(((paidValue - cost) / cost) * 1000) / 10}%) on {sek(cost)} paid, for those with a GAV</span>
 					</p>
 				{/if}
 				{#if hist.length > 1}
@@ -460,9 +482,24 @@
 							<span class="muted small">Shares, units or coins.</span>
 						</label>
 						<label>
-							Paid in total (SEK)
-							<input type="number" min="0" step="any" bind:value={d.cost} />
-							<span class="muted small">For the gain. 0 if you don't know.</span>
+							Priced in
+							<select
+								value={currencyOf(d)}
+								onchange={(ev) => {
+									const c = ev.currentTarget.value;
+									if (c === 'other') ((finding = 'fx_epic'), (term = ''), (found = []));
+									else ((d.fx_epic = CURRENCIES[c]), (d.fx_name = c === 'SEK' ? '' : `${c}/SEK`), (finding = null));
+								}}
+							>
+								{#each Object.keys(CURRENCIES) as c}<option value={c}>{c}</option>{/each}
+								<option value="other">{currencyOf(d) === 'other' && d.fx_epic ? d.fx_name || d.fx_epic : 'Other (search IG)'}</option>
+							</select>
+							<span class="muted small">The currency its market is quoted in on IG.</span>
+						</label>
+						<label>
+							GAV per share ({currencyOf(d) === 'other' ? d.fx_name?.slice(0, 3) || 'its currency' : currencyOf(d)})
+							<input type="number" min="0" step="any" bind:value={d.gav} />
+							<span class="muted small">The average price you paid for one, as Avanza shows it. 0 if you don't know: then no gain is shown.</span>
 						</label>
 						<label>
 							Counts toward
@@ -470,7 +507,7 @@
 								<option value="">no account</option>
 								{#each e.accounts.filter((a) => a.kind !== 'loan') as a}<option value={a.name}>{a.name}</option>{/each}
 							</select>
-							<span class="muted small">That account's balance becomes the value of its holdings, like Avanza.</span>
+							<span class="muted small">Its balance stays as you typed it, then follows these holdings' prices; the analysis shows what it holds.</span>
 						</label>
 					</div>
 					<div class="stack small">
@@ -493,22 +530,6 @@
 								<span class="muted small">Update it now and then, when you check the fund.</span>
 							</label>
 						{/if}
-						<div class="row">
-							<span>
-								Priced in: <strong>{d.fx_epic ? d.fx_name || d.fx_epic : 'SEK'}</strong>
-								{#if d.fx_epic && d.fx_name}<span class="muted">· {d.fx_epic}</span>{/if}
-							</span>
-							{#if d.fx_epic}<button type="button" class="ghost saved" onclick={() => ((d.fx_epic = ''), (d.fx_name = ''))}>Use SEK</button>{/if}
-							<button
-								type="button"
-								class="ghost"
-								class:saved={!d.fx_epic}
-								onclick={() => ((finding = 'fx_epic'), (term = 'USD/SEK'), (found = []))}
-							>
-								Find currency
-							</button>
-						</div>
-						<span class="muted">Only for a market quoted in dollars or euros: pick IG's USD/SEK or EUR/SEK.</span>
 					</div>
 					{#if finding}
 						<form class="line" onsubmit={(ev) => (ev.preventDefault(), search())}>
@@ -564,7 +585,7 @@
 						<button type="button" onclick={saveHolding}>Save holding</button>
 						<button type="button" class="ghost" onclick={() => ((draft = null), (finding = null))}>Cancel</button>
 						{#if hold !== null}
-							<button type="button" class="ghost saved" onclick={() => (e!.holdings.splice(hold!, 1), (draft = null))}>Remove</button>
+							<button type="button" class="ghost saved" onclick={() => removeHolding(hold!)}>Remove</button>
 						{/if}
 					</div>
 				</div>
@@ -588,13 +609,13 @@
 								<span class="small num">
 									{#if values[i] !== null}
 										{sek(values[i]!)}
-										{#if h.cost > 0}<br /><span class={values[i]! >= h.cost ? 'ok' : 'no'}>
-												{values[i]! >= h.cost ? '+' : '−'}{sek(Math.abs(values[i]! - h.cost))}</span
+										{#if costs[i] !== null}<br /><span class={values[i]! >= costs[i]! ? 'ok' : 'no'}>
+												{values[i]! >= costs[i]! ? '+' : '−'}{sek(Math.abs(values[i]! - costs[i]!))}</span
 											>{/if}
 									{:else}<span class="muted">{h.epic ? 'no price yet' : 'no market'}</span>{/if}
 								</span>
 								<button type="button" class="ghost icon" onclick={() => editHolding(i)} aria-label="Edit {h.name}" title="Edit">✎</button>
-								<button type="button" class="ghost icon" onclick={() => e!.holdings.splice(i, 1)} aria-label="Remove {h.name}" title="Remove">✕</button>
+								<button type="button" class="ghost icon" onclick={() => removeHolding(i)} aria-label="Remove {h.name}" title="Remove">✕</button>
 							</div>
 						{/each}
 					{:else}

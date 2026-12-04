@@ -17,8 +17,8 @@ USDSEK = "CS.D.USDSEK.CFD.IP"
 HOLDINGS = {
     "accounts": [{"name": "ISK", "kind": "investment", "balance": 0}],
     "holdings": [
-        {"name": "Volvo B", "epic": VOLVO, "quantity": 100, "cost": 25000, "account": "ISK"},
-        {"name": "Bitcoin", "epic": BTC, "quantity": 0.1, "cost": 60000, "fx_epic": USDSEK},
+        {"name": "Volvo B", "epic": VOLVO, "quantity": 100, "gav": 250, "account": "ISK"},
+        {"name": "Bitcoin", "epic": BTC, "quantity": 0.1, "gav": 60000, "fx_epic": USDSEK},
     ],
 }
 
@@ -117,6 +117,9 @@ def test_a_fund_valued_by_hand_and_tags_round_trip(admin_client):
     saved = admin_client.get("/api/economy").json()
     assert saved["holdings"][0]["value"] == 52000 and saved["holdings"][0]["sector"] == ""
     assert saved["accounts"][0]["rest"] == 38000 and saved["accounts"][0]["type"] == "Cash"
+    # A rest not yet worked out stays unset until the web app has every holding's price.
+    admin_client.put("/api/economy", json={"accounts": [{**account, "rest": None}]})
+    assert admin_client.get("/api/economy").json()["accounts"][0]["rest"] is None
     long_tag = {"holdings": [{**fund, "sector": "x" * 41}]}
     assert admin_client.put("/api/economy", json=long_tag).status_code == 422
 

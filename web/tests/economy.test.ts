@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -141,8 +141,8 @@ test('every goal has a label, old kinds too', () => {
 	assert.equal(label({ name: '', kind: 'investments', target: 1 }), 'Investments');
 });
 
-const VOLVO: Holding = { name: 'Volvo', epic: 'V', quantity: 100, cost: 25000, fx_epic: '', scale: 1, account: 'ISK', alert_pct: 0, alert_days: 7 };
-const BTC: Holding = { name: 'Bitcoin', epic: 'B', quantity: 0.1, cost: 60000, fx_epic: 'USD', scale: 1, account: 'ISK', alert_pct: 10, alert_days: 7 };
+const VOLVO: Holding = { name: 'Volvo', epic: 'V', quantity: 100, gav: 250, fx_epic: '', scale: 1, account: 'ISK', alert_pct: 0, alert_days: 7 };
+const BTC: Holding = { name: 'Bitcoin', epic: 'B', quantity: 0.1, gav: 60000, fx_epic: 'USD', scale: 1, account: 'ISK', alert_pct: 10, alert_days: 7 };
 const PRICES: Prices = {
 	V: { '2026-12-01': 270, '2026-12-02': 280 },
 	B: { '2026-12-02': 90000 },
@@ -158,6 +158,17 @@ test('values a holding from its price, converted to SEK and scaled', () => {
 	assert.equal(valueOf(BTC, PRICES, '2026-12-01'), null);
 	assert.equal(valueOf({ ...BTC, fx_epic: 'EUR' }, PRICES), null);
 	assert.equal(priceOn(PRICES, 'V', '2026-11-30'), null);
+});
+
+test('what was paid is the GAV per share, converted at today\'s rate; unknown without a GAV or rate', () => {
+	assert.equal(costOf(VOLVO, PRICES), 25000);
+	// 0.1 coins at 60 000 USD, at 11 SEK per USD.
+	assert.equal(costOf(BTC, PRICES), 66000);
+	assert.equal(costOf({ ...VOLVO, gav: 0 }, PRICES), null);
+	assert.equal(costOf({ ...BTC, fx_epic: 'EUR' }, PRICES), null);
+	assert.equal(currencyOf(VOLVO), 'SEK');
+	assert.equal(currencyOf({ ...VOLVO, fx_epic: 'CS.D.EURSEK.CFD.IP' }), 'EUR');
+	assert.equal(currencyOf(BTC), 'other');
 });
 
 test('history counts only days with a price for every holding', () => {
@@ -180,6 +191,20 @@ test('accounts that holdings name take their value', () => {
 	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), false);
 	// A missing price leaves the balance as it was.
 	assert.equal(syncAccounts(e, { V: PRICES.V }, '2026-12-03'), false);
+});
+
+test('a holding added to an account breaks down its balance instead of adding to it', () => {
+	const e = { accounts: [{ name: 'Avanza', kind: 'investment', balance: 40000, since: '2026-12-02', rest: null }], holdings: [{ ...VOLVO, account: 'Avanza' }] } as Economy;
+	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), true);
+	assert.equal(e.accounts[0].balance, 40000);
+	assert.equal(e.accounts[0].rest, 12000);
+	// Then it follows the holding's price.
+	syncAccounts(e, { V: { '2026-12-03': 290 } }, '2026-12-03');
+	assert.equal(e.accounts[0].balance, 41000);
+	// Waits while a holding has no price yet.
+	const later = { accounts: [{ name: 'Avanza', kind: 'investment', balance: 40000, rest: null }], holdings: [{ ...BTC, account: 'Avanza' }] } as Economy;
+	assert.equal(syncAccounts(later, { V: PRICES.V }, '2026-12-02'), false);
+	assert.equal(later.accounts[0].rest, null);
 });
 
 test('a fund valued by hand, and the rest of an account that follows its holdings', () => {
@@ -301,14 +326,14 @@ test('a Goodreads goal counts the books added to the shelf after it was set', ()
 
 test('a holding says what it still needs before it can be saved', () => {
 	assert.deepEqual(missing(VOLVO), []);
-	const empty: Holding = { name: ' ', epic: '', quantity: 0, cost: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 };
+	const empty: Holding = { name: ' ', epic: '', quantity: 0, gav: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 };
 	assert.deepEqual(missing(empty), [
 		'A name, like Cencora.',
 		'How many you own, more than 0.',
 		'Its IG market (press Find market), or its value typed by hand.'
 	]);
-	// A cleared number field is null: an empty cost or alert counts as 0, an empty scale doesn't.
-	const cleared = { ...VOLVO, cost: null, alert_pct: null, scale: null, alert_days: 400 } as unknown as Holding;
+	// A cleared number field is null: an empty GAV or alert counts as 0, an empty scale doesn't.
+	const cleared = { ...VOLVO, gav: null, alert_pct: null, scale: null, alert_days: 400 } as unknown as Holding;
 	assert.deepEqual(missing(cleared), ['A scale above 0 (normally 1).', 'Alert days from 1 to 365.']);
 });
 
