@@ -3,8 +3,8 @@
 </script>
 
 <script lang="ts">
-	/** Lines over time, one per series, on a shared scale from 0. Point at a time to see every
-	 * series' value then; otherwise the legend shows the last. A gap where a value is null. */
+	/** Lines over time, one per series, on a shared scale from 0. Point at or tap a time to see
+	 * every series' value then (a tap keeps it); otherwise the legend shows the last. A gap where a value is null. */
 	let {
 		x,
 		series,
@@ -41,7 +41,7 @@
 <div class="chart">
 	<div class="plot">
 		<span class="muted small top">{format(top)}</span>
-		<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={label} onpointermove={point} onpointerdown={point} onpointerleave={() => (at = null)}>
+		<svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={label} onpointermove={point} onpointerdown={point} onpointerleave={(ev) => ev.pointerType === 'mouse' && (at = null)}>
 			<line class="axis" x1="0" x2="300" y1="100" y2="100" />
 			<line class="axis" x1="0" x2="300" y1="50" y2="50" />
 			{#if at !== null}<line class="axis" x1={px(at)} x2={px(at)} y1="0" y2="100" />{/if}

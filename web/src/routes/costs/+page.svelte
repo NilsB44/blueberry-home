@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { sek, type Economy } from '#lib/economy.ts';
+	import { slotAt, slotSpan, type Slot } from '#lib/electricity.ts';
 	import { session } from '#lib/session.svelte.ts';
 
 	// Fixed, so the numbers don't move with the exchange rate. Change it here if it drifts far.
@@ -29,7 +30,6 @@
 	const FEES = 0.7;
 	const allIn = (spot: number) => (spot + FEES) * 1.25;
 
-	type Slot = { start: string; sek: number };
 	type Electricity = { zone: string; today: Slot[]; tomorrow: Slot[]; month_average: number | null; error: string };
 	let el = $state<Electricity | null>(null);
 	$effect(() => {
@@ -52,6 +52,13 @@
 	// The slot that is on now, and the cheapest of a day.
 	const nowSlot = (slots: Slot[]) => slots.findLast((x) => new Date(x.start) <= new Date());
 	const cheapest = (slots: Slot[]) => slots.reduce((a, b) => (b.sek < a.sek ? b : a));
+
+	// The bar pointed at or tapped, to show its time and price. A tap keeps it until the next one.
+	let picked = $state<{ day: string; i: number } | null>(null);
+	function pick(ev: PointerEvent, day: string, n: number) {
+		const box = (ev.currentTarget as SVGElement).getBoundingClientRect();
+		picked = { day, i: slotAt((ev.clientX - box.left) / box.width, n) };
+	}
 
 	let e = $state<Economy | null>(null);
 	let error = $state('');
@@ -140,12 +147,25 @@
 						{#if day === 'Today' && nowSlot(slots)}now {ore(nowSlot(slots)!.sek)},{/if}
 						cheapest {ore(low.sek)} at {hour(low.start)}
 					</p>
-					<svg viewBox="0 0 {slots.length} 40" preserveAspectRatio="none" role="img" aria-label="{day}'s prices">
+					{@const at = picked?.day === day ? picked.i : null}
+					<svg
+						viewBox="0 0 {slots.length} 40"
+						preserveAspectRatio="none"
+						role="img"
+						aria-label="{day}'s prices"
+						onpointermove={(ev) => pick(ev, day, slots.length)}
+						onpointerdown={(ev) => pick(ev, day, slots.length)}
+						onpointerleave={(ev) => ev.pointerType === 'mouse' && (picked = null)}
+					>
 						{#each slots as x, i}
-							<rect class:now={day === 'Today' && x === nowSlot(slots)} x={i + 0.1} width="0.8" y={40 - (Math.max(0, x.sek) / top) * 40} height={(Math.max(0, x.sek) / top) * 40} />
+							<rect class:now={day === 'Today' && x === nowSlot(slots)} class:at={i === at} x={i + 0.1} width="0.8" y={40 - (Math.max(0, x.sek) / top) * 40} height={(Math.max(0, x.sek) / top) * 40} />
 						{/each}
 					</svg>
-					<div class="row muted small"><span>00:00</span><span>23:59</span></div>
+					<div class="row muted small">
+						<span>00:00</span>
+						{#if at !== null}<strong>{slotSpan(slots, at)} · {ore(slots[at].sek)}</strong>{:else}<span>Point at a bar for its price</span>{/if}
+						<span>23:59</span>
+					</div>
 				{:else if day === 'Tomorrow'}
 					<p class="muted small">Tomorrow's prices come around 13:00.</p>
 				{/if}
@@ -242,12 +262,17 @@
 	svg {
 		width: 100%;
 		height: 60px;
+		touch-action: pan-y;
 	}
 	rect {
 		fill: var(--accent);
 		opacity: 0.5;
 	}
 	rect.now {
+		opacity: 1;
+	}
+	rect.at {
+		fill: var(--text);
 		opacity: 1;
 	}
 	.error {
