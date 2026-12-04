@@ -167,7 +167,8 @@
 					<input type="url" bind:value={settings.ntfy_url} placeholder="https://ntfy.sh/a-long-random-name" maxlength="200" />
 				</label>
 				<p class="muted small">
-					Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows the
+					The pot can be opened once per day, from midnight UTC (01:00 in Swedish winter, 02:00 in summer), so a
+					morning hour catches every one. Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows the
 					name can read it. Tapping the reminder opens the Honeygain dashboard. The hub doesn't open the pot itself:
 					Honeygain's terms forbid bots, and a ban would cost the whole balance.
 				</p>
