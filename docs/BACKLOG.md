@@ -9,7 +9,35 @@ add it here in the same PR. Remove an item once Nils says it is done.
 
 SSH to the Pi first for the Pi steps: `ssh hub`, then `cd ~/hub`.
 
-## 1. SSH from the phone (Termius)
+## 1. Pi-hole (ad blocking and `hub.home` for every device)
+
+Full guide with the why: [pi-hole.md](pi-hole.md). It runs natively next to the hub, not in
+Docker, with its admin page on 8080 so it never fights Caddy for 80/443.
+
+1. On the Pi (it needs the fixed IP from pi-setup.md step 3). Read the installer, then run it and
+   pick Quad9 or Cloudflare as upstream:
+   ```bash
+   curl -sSL https://install.pi-hole.net -o pihole-install.sh
+   less pihole-install.sh
+   sudo bash pihole-install.sh
+   sudo pihole-FTL --config webserver.port '8080'
+   sudo systemctl restart pihole-FTL
+   sudo pihole setpassword
+   sudo ufw allow from 192.168.1.0/24 to any port 53
+   sudo ufw allow from 192.168.1.0/24 to any port 8080 proto tcp
+   ```
+   Use your own subnet if it isn't `192.168.1.x`.
+2. Open `http://<Pi IP>:8080/admin`. **Settings → Local DNS Records**: add `hub.home → <Pi IP>`.
+   **Settings → DNS → Conditional forwarding**: on, with your subnet, the router's IP and its
+   domain (often `lan`).
+3. Try it on your own phone first for a few days: Wi-Fi settings → DNS → manual → the Pi's IP.
+   Allow-list anything that breaks in the admin page.
+4. Before switching the house, find the router's DNS setting and note what it is now. That is
+   the rollback: if the Pi is down, nobody can reach any website until it's set back to automatic.
+5. Router → DHCP/LAN settings: set the DNS handed to devices to the Pi's IP only. No public
+   second DNS (devices would skip the blocking at random), and turn off or repoint any IPv6 DNS.
+
+## 2. SSH from the phone (Termius)
 
 1. Termius: **Keychain → + → Generate key**, type **ED25519**, name it `phone`. Open the key and
    copy its public key (one line starting `ssh-ed25519`).
@@ -22,7 +50,7 @@ SSH to the Pi first for the Pi steps: `ssh hub`, then `cd ~/hub`.
 
 Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 
-## 2. IG prices for Holdings
+## 3. IG prices for Holdings
 
 1. IG: **My Account → Settings → API keys**, make a key for the **demo** account.
 2. On the Pi, add to `~/hub/.env`, then `docker compose up -d`:
@@ -38,7 +66,7 @@ Away from home it needs Tailscale on the phone (see [security.md](security.md)).
    EUR markets also pick USD/SEK or EUR/SEK), then **Check prices now**.
 4. A value about 100 times too big means IG quotes it in cents or öre: set its **Scale** to `0.01`.
 
-## 3. Mailbox for Hemnet, Booli and Prisjakt alerts
+## 4. Mailbox for Hemnet, Booli and Prisjakt alerts
 
 1. Make a new Gmail account just for the hub.
 2. Turn on 2-step verification, then make an app password at
@@ -49,12 +77,12 @@ Away from home it needs Tailscale on the phone (see [security.md](security.md)).
 4. When one alert of each has arrived: open it in Gmail, **⋮ → Download message**, and upload
    the three `.eml` files in the project chat, so the parser is built on real mails.
 
-## 4. Optional: decide on bank import (Enable Banking)
+## 5. Optional: decide on bank import (Enable Banking)
 
 Bank balances could be fetched through Enable Banking (PSD2), but only cash, and BankID consent
 has to be renewed every 90 to 180 days. Decide yes or no; no means banks stay typed in by hand.
 
-## 5. Dating page: request your Tinder and Hinge data
+## 6. Dating page: request your Tinder and Hinge data
 
 Both take from a few hours to about a month to arrive by email. Request them again whenever you
 want fresh numbers; each import replaces the days it covers.
@@ -69,7 +97,7 @@ want fresh numbers; each import replaces the days it covers.
 4. Under **Profiles**, add your current photo order for each app, and a new version each time you
    change photos, so match rates can be compared per photo set.
 
-## 6. USB stick for nightly backups
+## 7. USB stick for nightly backups
 
 The hub has no backup yet: a dead SSD would lose the economy, goals, poker history and files.
 
