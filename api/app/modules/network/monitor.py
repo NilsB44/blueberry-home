@@ -11,6 +11,7 @@ import statistics
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -18,6 +19,7 @@ from sqlmodel import Session, func, select
 
 from app.config import get_settings
 from app.db import get_engine
+from app.modules.network import alerts
 from app.modules.network.models import InternetHour, NetworkDevice, Outage, SpeedTest
 
 log = logging.getLogger(__name__)
@@ -127,8 +129,19 @@ def record_probe(session: Session, latency_ms: float | None, now: datetime) -> N
             session.add(outage)
         if open_:
             session.commit()
+            started = min(_aware(o.started_at) for o in open_)
+            alerts.push(session, "Internet is back", _outage_message(started, now), "globe")
     if now - state.flushed_at >= FLUSH_EVERY or any(h < _hour(now) for h in state.hours):
         flush(session, now)
+
+
+def _outage_message(start: datetime, end: datetime) -> str:
+    tz = ZoneInfo(get_settings().timezone)
+    minutes = max(1, round((end - start).total_seconds() / 60))
+    return (
+        f"The internet was down from {start.astimezone(tz):%H:%M} "
+        f"to {end.astimezone(tz):%H:%M} ({minutes} min)."
+    )
 
 
 def flush(session: Session, now: datetime | None = None) -> None:
@@ -291,6 +304,7 @@ def tick() -> None:
     with Session(get_engine()) as session:
         record_probe(session, latency, now)
         import_scan(session)
+        alerts.check(session)
         if speedtest_due(session, now) and speedtest_running.acquire(blocking=False):
             try:
                 run_speedtest(session, "scheduled")

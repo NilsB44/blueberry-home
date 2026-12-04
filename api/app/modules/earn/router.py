@@ -48,6 +48,10 @@ class Status(BaseModel):
 
 @router.get("")
 def status(_: OwnerUser) -> Status:
+    return read_status()
+
+
+def read_status() -> Status:
     path = get_settings().earn_status_path
     if not path.exists():
         return Status()

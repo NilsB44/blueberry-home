@@ -15,6 +15,18 @@ The Network tile shows four things:
 - **On the Wi-Fi:** every device the Pi can see on the home network, by MAC address. Everyone
   sees how many are online; only admins see the list, name devices, or forget them.
 
+## Phone alerts
+
+With an ntfy topic set on the earn apps page, the hub pushes to your phone when:
+
+- the internet comes back after an outage, with when it went down and for how long (nothing can
+  reach the phone while it's down, so this comes afterwards);
+- the Pi runs hot (82 °C or more), its power supply is too weak, or a disk is over 90% full;
+- an earn app has stopped or reports a problem, or the Pi's earn status hasn't been updated
+  for 20 minutes.
+
+Each problem is pushed once, when it starts, and again only if it clears and comes back.
+
 ## New-device alerts
 
 The first scan is the starting point: everything on the Wi-Fi then is assumed to be yours.
