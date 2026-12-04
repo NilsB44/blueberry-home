@@ -87,3 +87,6 @@ around 13:00). Each evening the day's average is stored, and the Pi's power is p
 last 30 days' average: an estimated 7 W around the clock plus tax, grid fee and VAT, set in
 `web/src/routes/costs/+page.svelte`. The earn apps card then says how much they must make a month
 to cover it.
+
+Once tomorrow's prices are out (the 16:00 check), the cheapest three hours in a row are pushed
+to the ntfy topic on the earn apps page, e.g. "02:00–05:00, 20 öre/kWh (the day's average: 81 öre)".
