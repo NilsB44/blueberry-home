@@ -10,12 +10,17 @@ FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv
 
-COPY api/pyproject.toml ./
+# Exactly the versions in uv.lock, which CI tested, never whatever is newest on PyPI: on
+# 2026-12-04 a new opentelemetry-api release broke FastAPI and took the hub down (docs/incidents.md).
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+COPY api/pyproject.toml api/uv.lock ./
+RUN uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 COPY api/app ./app
 COPY api/content ./content
 # Copied into the owner's My files/Project on start (app/modules/files/project_docs.py).
 COPY README.md MILESTONES.md docs/ ./project-docs/
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir --no-deps .
 COPY --from=engine /src/target/release/poker-engine /usr/local/bin/poker-engine
 
 COPY api/docker-entrypoint.py /usr/local/bin/docker-entrypoint.py

@@ -34,7 +34,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install -e '.[dev]'
+      # The versions in uv.lock, the same ones api/Dockerfile installs on the Pi.
+      - run: pip install uv
+      - run: |
+          uv export --frozen --extra dev --no-emit-project -o requirements.txt
+          pip install --require-hashes -r requirements.txt
+          pip install --no-deps -e .
       - name: Build the poker engine so its API tests run
         run: cargo build --release --manifest-path ../engines/poker/Cargo.toml
       - run: ruff check .
@@ -76,6 +81,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose build
+      - name: The API answers once started (its compose health check passes)
+        run: |
+          docker compose up -d --wait --wait-timeout 180 || { docker compose logs api; exit 1; }
+          docker compose down
       - name: Both certificate modes give Caddy a valid config
         run: |
           docker compose run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile
