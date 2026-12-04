@@ -214,6 +214,7 @@ def tick(client: httpx.Client, now: datetime) -> None:
             return
         try:
             electricity.store_average(client, session, local.date())
+            electricity.push_cheapest(client, session, local.date() + timedelta(days=1))
         except (httpx.HTTPError, ValueError) as e:
             log.warning("Couldn't store the electricity price: %s", e)
         if ig.ig_configured():

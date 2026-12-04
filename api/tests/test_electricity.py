@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -9,6 +9,7 @@ from app import db as db_module
 from app.modules.economy import prices as evening
 from app.modules.economy.models import MarketPrice
 from app.modules.electricity import prices
+from app.modules.network import alerts
 
 
 def day_file(start: str, *sek: float) -> list[dict]:
@@ -80,4 +81,33 @@ def test_the_evening_stores_the_days_average_for_the_month(admin_client, elpris)
         rows = s.exec(select(MarketPrice)).all()
     assert [(r.day, r.epic, round(r.price, 6)) for r in rows] == [
         (date(2026, 12, 1), "ELPRIS.SE3", 0.3)
+    ]
+
+
+def test_cheapest_window_works_with_quarter_hours():
+    start = datetime(2026, 12, 5, 0, 0, tzinfo=UTC)
+    slots = [
+        prices.Slot(start=start + timedelta(minutes=15 * i), sek=1.0 if 8 <= i < 20 else 2.0)
+        for i in range(96)
+    ]
+    first, end, mean = prices.cheapest(slots)
+    assert (first.hour, end.hour, mean) == (2, 5, 1.0)
+    assert prices.cheapest(slots[:5]) is None
+
+
+def test_tomorrows_cheapest_hours_are_pushed_once(admin_client, elpris, monkeypatch):
+    sent = []
+    monkeypatch.setattr(alerts, "push", lambda _s, title, msg, *_: sent.append(msg) or True)
+    elpris.days["2026-12-01"] = day_file("2026-12-01", 0.2, 0.4)
+    with prices.make_client() as client:
+        # 10:30 in Stockholm: tomorrow's prices aren't out yet.
+        evening.tick(client, datetime(2026, 12, 1, 9, 30, tzinfo=UTC))
+        assert sent == []
+        hours = [0.9] * 24
+        hours[2:5] = [0.1, 0.2, 0.3]
+        elpris.days["2026-12-02"] = day_file("2026-12-02", *hours)
+        evening.tick(client, datetime(2026, 12, 1, 15, 30, tzinfo=UTC))
+        evening.tick(client, datetime(2026, 12, 1, 21, 30, tzinfo=UTC))
+    assert sent == [
+        "02:00–05:00, 20 öre/kWh (the day's average: 81 öre). Spot price, without fees and tax."
     ]

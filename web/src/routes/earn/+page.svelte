@@ -171,7 +171,7 @@
 					morning hour catches every one. Install the ntfy app, subscribe to a topic with a long random name, and paste its URL here. Anyone who knows the
 					name can read it. Tapping the reminder opens the Honeygain dashboard. The hub doesn't open the pot itself:
 					Honeygain's terms forbid bots, and a ban would cost the whole balance. The same topic gets the hub's alerts
-					(internet back after an outage, the Pi too hot, an earn app stopped).
+					(internet back after an outage, the Pi too hot, an earn app stopped) and tomorrow's cheapest electricity hours.
 				</p>
 				{#if notice}<p class="muted small">{notice}</p>{/if}
 				<div class="row">
