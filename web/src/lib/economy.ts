@@ -65,7 +65,7 @@ export type Snapshot = { month: string; balances: Record<string, number> };
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
 // (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
 // What Yahoo Finance says a holding is, and the month it was asked (YYYY-MM), to ask again next month.
-export type Found = { symbol: string; name: string; type: string; sector: string; dividend_pct: number; month: string };
+export type Found = { symbol: string; name: string; type: string; sector: string; region?: string; dividend_pct: number; month: string };
 // value: SEK, typed by hand, for one IG can't price (most funds); then epic is ''.
 // yahoo: its Yahoo Finance symbol, found by name the first time; found: what Yahoo said.
 export type Holding = Tags & {
@@ -540,17 +540,18 @@ const FX_REGION: [RegExp, string][] = [
 ];
 
 /** The tags a holding shows when none are picked: a share on IG is a stock, one valued by hand a
- * fund; one priced in SEK is Swedish, in USD North American, and so on. */
+ * fund; its region is where Yahoo says it trades, else one priced in SEK is Swedish, in USD North
+ * American, and so on. */
 export function autoTags(h: Holding): Required<Tags> {
 	const fx = `${h.fx_epic} ${h.fx_name ?? ''}`.toUpperCase();
 	const region = !h.epic ? 'Not set' : !h.fx_epic ? 'Sweden' : (FX_REGION.find(([re]) => re.test(fx))?.[1] ?? 'Not set');
-	return { type: h.found?.type || (h.epic ? 'Stock' : 'Fund'), sector: h.found?.sector || 'Not set', region };
+	return { type: h.found?.type || (h.epic ? 'Stock' : 'Fund'), sector: h.found?.sector || 'Not set', region: h.found?.region || region };
 }
 
-/** The holdings to ask Yahoo Finance about this month: never asked, asked in an earlier month,
- * or whose symbol was changed since. */
+/** The holdings to ask Yahoo Finance about this month: never asked, asked in an earlier month or
+ * before it gave regions, or whose symbol was changed since. */
 export const toLookUp = (holdings: Holding[], today = isoDate()) =>
-	holdings.filter((h) => !h.found || h.found.month !== today.slice(0, 7) || (h.yahoo && h.yahoo !== h.found.symbol));
+	holdings.filter((h) => !h.found || h.found.month !== today.slice(0, 7) || h.found.region === undefined || (h.yahoo && h.yahoo !== h.found.symbol));
 
 /** The dividend yield, in %, of the accounts that grow (investments and pensions), from what Yahoo
  * says each holding in them pays: 50% in a 2% payer and the rest in nothing is 1%. null until a

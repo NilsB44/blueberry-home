@@ -138,6 +138,7 @@ class Found(BaseModel):
     name: Annotated[str, Field(max_length=100)] = ""
     type: Tag = ""
     sector: Tag = ""
+    region: Tag = ""
     # The last year's dividends as % of the price.
     dividend_pct: float = Field(default=0, ge=0, le=100)
     # The month it was looked up (YYYY-MM), so it is asked again next month.

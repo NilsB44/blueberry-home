@@ -462,11 +462,11 @@
 				<div class="row">
 					<button type="button" class="ghost" disabled={busy || !e.holdings.length} onclick={checkPrices}>Check prices now</button>
 					<button type="button" class="ghost" disabled={looking || !e.holdings.length} onclick={lookUpNow}>
-						{looking ? 'Looking up…' : 'Look up dividends now'}
+						{looking ? 'Looking up…' : 'Look up from Yahoo now'}
 					</button>
 				</div>
 				<p class="muted small">
-					Dividends and sectors come from Yahoo Finance once a month by themselves. {eco.looked}
+					Dividends, type, sector and region come from Yahoo Finance once a month by themselves. {eco.looked}
 				</p>
 			</div>
 			{#if draft}

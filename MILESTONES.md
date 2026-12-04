@@ -55,3 +55,4 @@ feature works belongs in the docs, not here.
   evening update (failed deploy #2). The API image now installs exactly `uv.lock`, and updates
   roll back on their own if the API isn't healthy. Incidents are logged in
   [docs/incidents.md](docs/incidents.md).
+- 12-04 Holdings take their region from where Yahoo Finance says they trade (VIE.PA: Europe), on top of type and sector.

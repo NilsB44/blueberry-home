@@ -40,7 +40,7 @@ export function useEconomy() {
 				(h.found = { ...f, month: isoDate().slice(0, 7) }), (h.yahoo = f.symbol);
 			} catch (err) {
 				failed.push(`${h.name}: ${(err as Error).message}`);
-				const none = { symbol: h.yahoo || '', name: '', type: '', sector: '', dividend_pct: 0 };
+				const none = { symbol: h.yahoo || '', name: '', type: '', sector: '', region: '', dividend_pct: 0 };
 				h.found = { ...(h.found ?? none), symbol: h.yahoo || h.found?.symbol || '', month: isoDate().slice(0, 7) };
 			}
 		}
