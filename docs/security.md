@@ -138,8 +138,8 @@ by hand: `sudo systemctl start hub-security-check`.
 scripts/update-hub.sh
 ```
 
-Pulls the latest code, rebuilds with fresh base images (picking up their security fixes) and
-restarts. `sudo scripts/install-auto-update.sh` runs it every night around 05:00, and when
+Pulls the latest code, rebuilds and restarts. It builds exactly the versions pinned in the
+repository, so the Pi never picks up a package or base image that CI hasn't tested. `sudo scripts/install-auto-update.sh` runs it every night around 05:00, and when
 the owner presses **Update now** on the Network page (see [pi-setup.md](pi-setup.md), step 10). That button only
 writes a file the Pi's systemd watches; the API container gets no Docker socket or shell. Whatever is merged into
 `main` reaches the Pi by the next morning: that's why nothing lands on `main` without passing CI first. Raspberry Pi OS updates
@@ -152,6 +152,11 @@ On GitHub, the code is kept clean before it ever reaches the Pi:
   dependencies, plus a weekly one for everything else that's new. New releases wait five
   days first, so a hijacked package that gets yanked quickly never lands. Patch and minor
   updates merge themselves once CI passes; major ones wait for you.
+- **Everything is pinned exactly**: Python packages by `uv.lock` (with hashes), npm by
+  `package-lock.json`, Rust by `Cargo.lock`, base images by digest, and GitHub Actions by
+  commit hash. Only a Dependabot pull request that passed CI can change them. Base images
+  have no vulnerability alerts, so their OS fixes come with the weekly update, at most about
+  12 days after release.
 - **Dependency review** (the `dependencies` job in CI) fails any pull request that adds or
   upgrades to a package with a known vulnerability.
 - **CodeQL** (`.github/workflows/codeql.yml`) scans the hub's own code for security bugs on

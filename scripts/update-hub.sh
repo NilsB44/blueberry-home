@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Pulls the latest version from GitHub and rebuilds the hub with fresh base images, so it
-# picks up both new features and upstream security fixes. Run from anywhere on the Pi.
+# Pulls the latest version from GitHub and rebuilds the hub. Base images and packages are pinned
+# in the repository, so the Pi builds exactly what CI tested; updates (security fixes included)
+# arrive as Dependabot pull requests. Run from anywhere on the Pi.
 # Runs nightly, and when the owner presses "Update now" on the Network page (scripts/install-auto-update.sh).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

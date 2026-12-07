@@ -18,8 +18,8 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/dependency-review-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5
         with:
           fail-on-severity: low
           comment-summary-in-pr: on-failure
@@ -30,12 +30,12 @@ jobs:
       run:
         working-directory: api
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.13"
       # The versions in uv.lock, the same ones api/Dockerfile installs on the Pi.
-      - run: pip install uv
+      - run: pip install uv==0.11.33
       - run: |
           uv export --frozen --extra dev --no-emit-project -o requirements.txt
           pip install --require-hashes -r requirements.txt
@@ -52,7 +52,7 @@ jobs:
       run:
         working-directory: engines/poker
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - run: cargo fmt --check
       - run: cargo clippy --release --all-targets -- -D warnings
       - run: cargo test --release
@@ -63,8 +63,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version: 22
           cache: npm
@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     needs: [api, engine, web]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - run: docker compose build
       - name: The API answers once started (its compose health check passes)
         run: |

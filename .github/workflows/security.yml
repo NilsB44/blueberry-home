@@ -12,6 +12,7 @@ on:
     paths:
       - ".github/workflows/security.yml"
       - "api/pyproject.toml"
+      - "api/uv.lock"
       - "web/package.json"
       - "web/package-lock.json"
       - "engines/poker/Cargo.toml"
@@ -24,15 +25,16 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.13"
-      - name: Install the API as the image does, then audit it
+      - run: pip install uv==0.11.33 pip-audit==2.10.1
+      - name: Audit exactly the versions in uv.lock, which the image installs
+        working-directory: api
         run: |
-          python -m venv /tmp/hub
-          /tmp/hub/bin/pip install --quiet ./api pip-audit
-          /tmp/hub/bin/pip-audit --skip-editable
+          uv export --quiet --frozen --no-dev --no-emit-project -o /tmp/requirements.txt
+          pip-audit --require-hashes --disable-pip -r /tmp/requirements.txt
 
   web:
     runs-on: ubuntu-latest
@@ -40,8 +42,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version: 22
       - run: npm audit --audit-level=high
@@ -52,14 +54,14 @@ jobs:
       run:
         working-directory: engines/poker
     steps:
-      - uses: actions/checkout@v7
-      - run: cargo install --locked cargo-audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - run: cargo install --locked cargo-audit --version 0.23.0
       - run: cargo audit
 
   privacy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
       - name: Keys and passwords anywhere in the history

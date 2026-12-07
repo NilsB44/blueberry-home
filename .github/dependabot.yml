@@ -10,7 +10,8 @@
 version: 2
 
 updates:
-  - package-ecosystem: pip
+  # uv, not pip: only the uv ecosystem updates api/uv.lock, which is what the image installs.
+  - package-ecosystem: uv
     directory: /api
     schedule:
       interval: weekly
@@ -43,7 +44,8 @@ updates:
       rust:
         update-types: [minor, patch]
 
-  # Base images in api/Dockerfile and web/Dockerfile.
+  # Base images in api/Dockerfile and web/Dockerfile, pinned by digest so the Pi builds exactly
+  # what CI tested. New digests (including OS security fixes) arrive here after the cooldown.
   - package-ecosystem: docker
     directories: [/api, /web]
     schedule:
@@ -52,6 +54,7 @@ updates:
     cooldown:
       default-days: 5
 
+  # Actions are pinned to commit hashes, since a tag like @v7 can be moved to other code.
   - package-ecosystem: github-actions
     directory: /
     schedule:
