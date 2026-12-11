@@ -21,6 +21,20 @@ docker compose ps               # the api line should say (healthy)
 If the update ever fails from now on, the hub stays on the previous version and
 `journalctl -u hub-update -n 80` shows why.
 
+## Check why Honeygain gets no work (2026-12-11)
+
+The Pi's Honeygain shows ~24 MB a day on the hub but almost nothing credited. Tell Claude what
+each step shows:
+1. dashboard.honeygain.com → the Pi device → its traffic per day: any day above zero?
+2. Is Honeygain installed on any other computer or phone at home? Uninstall it there.
+3. On the Pi:
+   ```bash
+   getent hosts api.honeygain.com
+   curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://api.honeygain.com/
+   command -v pihole && pihole -q honeygain.com
+   docker stats --no-stream bandwidth-honeygain-1
+   ```
+
 ## 1. Pi-hole (ad blocking and `hub.home` for every device)
 
 Full guide with the why: [pi-hole.md](pi-hole.md). It runs natively next to the hub, not in

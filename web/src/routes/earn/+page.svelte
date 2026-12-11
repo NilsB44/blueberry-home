@@ -161,7 +161,11 @@
 								<div><span class="muted small">Traffic today</span><strong>{bytes(app.today_bytes ?? 0)}</strong></div>
 								<div><span class="muted small">Total</span><strong>{bytes(app.total_bytes)}</strong></div>
 							</div>
-							<p class="muted small">Up and down together, counted on the Pi since {app.counted_since}.</p>
+							<p class="muted small">
+								All the app's network traffic, up and down, counted on the Pi since {app.counted_since}. This
+								includes the app's own connection to its servers, so it's more than the shared traffic the
+								dashboard pays for.
+							</p>
 						{:else}
 							<p class="muted small">No traffic counted yet.</p>
 						{/if}

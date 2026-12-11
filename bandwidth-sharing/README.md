@@ -94,6 +94,24 @@ behind carrier-grade NAT: sharing can still work but usually earns less.
   exactly those. An account made with Google sign-in has no password: set one with "Forgot
   password" on the login page. If the password has a `$` in it, wrap it in single quotes in
   `.env`. Also uninstall Honeygain on other computers at home: it counts one device per IP.
+- **Honeygain runs but its dashboard shows almost nothing shared** (and the lucky pot stays at
+  0.0/1 MB): the hub's traffic numbers count everything the container sends and receives,
+  including its constant connection to Honeygain's own servers (about 20 to 30 MB a day even
+  when idle). Honeygain only pays for traffic it routes through you, and how much it sends
+  depends on demand for your region and IP; it says it cuts sharing when an area has more
+  devices than it needs. The "Honeygain service disconnected" then "connected and running"
+  lines a few seconds apart are the app reconnecting by itself; restarting doesn't change
+  anything. Check, in this order:
+  1. On the dashboard, open the Pi device and look at its traffic per day. Zero every day
+     means Honeygain isn't sending it work; some days with traffic means it's just demand.
+  2. Only one Honeygain device per home IP gets traffic. Make sure no other computer or phone
+     at home runs Honeygain (the dashboard lists them with their IP).
+  3. On the Pi, `getent hosts api.honeygain.com` should print an address, and
+     `curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://api.honeygain.com/`
+     should answer within a second. If Pi-hole runs, `pihole -q honeygain.com` shows whether
+     a blocklist has it.
+  4. `docker stats --no-stream bandwidth-honeygain-1`: CPU near 50% means the limit is in the
+     way.
 - **`Your kernel does not support memory limit capabilities`:** the memory limits aren't
   applied. Do the `cmdline.txt` part of [pi-setup.md](../docs/pi-setup.md) step 4 and reboot.
 
