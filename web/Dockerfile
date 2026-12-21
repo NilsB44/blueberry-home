@@ -11,7 +11,7 @@ RUN VITE_HUB_VERSION="$HUB_VERSION" npm run build
 
 # Caddy plus the Cloudflare DNS plugin, so the hub can get a real Let's Encrypt certificate for a
 # domain of your own without being reachable from the internet (see docs/real-domain.md).
-FROM caddy:2-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS caddy
+FROM caddy:2-builder-alpine@sha256:9b3b78b3c3217d80a9c3b1ed0bef225f88a08b13b6ab49d2acb9c25236ce2d8b AS caddy
 RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
