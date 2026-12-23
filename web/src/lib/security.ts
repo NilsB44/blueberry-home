@@ -64,6 +64,7 @@ export const EVENT_LABEL: Record<string, string> = {
 	'away-expired': 'Away access ran out',
 	'signed-out': 'Device signed out',
 	lockout: 'Logins paused',
+	login: 'Signed in with a password',
 	owner: 'Owner changed',
 	password: 'Password set',
 	check: 'Check run'

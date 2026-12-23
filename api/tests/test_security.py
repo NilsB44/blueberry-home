@@ -156,7 +156,8 @@ def test_wrong_passwords_lock_logins_for_a_while(admin_client):
     lockout.clear()
     resp = admin_client.post("/api/auth/login", json={**wrong, "password": "correct horse battery"})
     assert resp.status_code == 200
-    assert admin_client.get("/api/security/events").json()[0]["action"] == "lockout"
+    actions = [e["action"] for e in admin_client.get("/api/security/events").json()]
+    assert actions[:2] == ["login", "lockout"]
 
 
 def test_a_quiet_week_reports_ok_apart_from_the_missing_pi_report(admin_client):
