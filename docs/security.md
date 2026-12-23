@@ -48,7 +48,9 @@ home-server answer: the attack surface from the internet is zero, and you keep t
   address. Sign out any you don't recognise. (On the Wi-Fi it could join again as a new
   person, so if a stranger keeps coming back, change the Wi-Fi password.)
 - **Security log:** every change kept for a year: away access on/off/expired, devices signed
-  out, logins paused, owner changes, checks run by hand.
+  out, logins paused, owner changes, checks run by hand, and every sign-in with a password.
+- **Sign-in alert:** when someone signs in to an admin account with its password (the only
+  way a new device can get admin rights), your phone gets a push on the hub's ntfy topic.
 - **Login lockout:** after 5 wrong passwords in 15 minutes from one address or for one
   username, logins pause for 15 minutes and the log says so.
 - **Browser locks:** Caddy sends a Content-Security-Policy that only allows the hub's own

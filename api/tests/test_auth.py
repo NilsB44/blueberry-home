@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app.auth.device import device_from_user_agent, new_username
 from app.config import get_settings
 from app.main import app
+from app.modules.network import alerts
 from tests.conftest import ADMIN, IPHONE_UA
 
 
@@ -144,6 +145,31 @@ def test_device_person_can_set_a_password_to_use_on_another_device(client):
     )
     assert resp.status_code == 200
     assert client.get("/api/auth/me").json()["is_owner"] is True
+
+
+def test_an_admin_signing_in_is_logged_and_pushed(admin_client, monkeypatch):
+    pushed: list[str] = []
+    monkeypatch.setattr(alerts, "push", lambda _s, _t, message, *_: pushed.append(message) or True)
+    admin_client.cookies.clear()
+    resp = admin_client.post(
+        "/api/auth/login",
+        json={"username": "nils", "password": ADMIN["password"]},
+        headers={"user-agent": IPHONE_UA},
+    )
+    assert resp.status_code == 200
+    assert len(pushed) == 1 and "@nils signed in on iPhone" in pushed[0]
+    events = admin_client.get("/api/security/events").json()
+    assert events[0]["action"] == "login"
+
+
+def test_a_guest_signing_in_is_logged_but_not_pushed(admin_client, monkeypatch):
+    pushed: list[str] = []
+    monkeypatch.setattr(alerts, "push", lambda *_: pushed.append("x") or True)
+    guest = {"username": "guest", "display_name": "Guest", "password": "guest-password"}
+    assert admin_client.post("/api/users", json=guest).status_code == 201
+    resp = admin_client.post("/api/auth/login", json=guest)
+    assert resp.status_code == 200
+    assert pushed == []
 
 
 def test_outside_addresses_are_refused():

@@ -1,9 +1,18 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from pydantic import BaseModel, Field
-from sqlmodel import func, select
+from sqlmodel import Session, func, select
 
 from app.auth import lockout
 from app.auth.deps import COOKIE_NAME, AdminUser, CurrentUser, DbSession
@@ -12,6 +21,8 @@ from app.auth.models import AuthSession, User
 from app.auth.network import require_home
 from app.auth.security import hash_password, hash_token, new_token, verify_password
 from app.config import get_settings
+from app.db import get_engine
+from app.modules.network import alerts
 from app.modules.security import tracker
 from app.modules.security.events import log_event
 
@@ -146,8 +157,20 @@ def join_from_device(
     return _out(user)
 
 
+def _push_admin_login(message: str) -> None:
+    with Session(get_engine()) as session:
+        alerts.push(session, "New sign-in on the hub", message, "key")
+
+
 @router.post("/login")
-def login(body: Credentials, request: Request, db: DbSession, response: Response) -> UserOut:
+def login(
+    body: Credentials,
+    request: Request,
+    db: DbSession,
+    response: Response,
+    background: BackgroundTasks,
+    user_agent: Annotated[str | None, Header()] = None,
+) -> UserOut:
     require_home(request)
     ip = request.client.host if request.client else None
     if wait := lockout.locked_for(ip, body.username):
@@ -166,6 +189,13 @@ def login(body: Credentials, request: Request, db: DbSession, response: Response
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong username or password")
     # Logging in is how a device takes over an older password account, so remember it as long.
     _start_session(db, response, user, days=get_settings().device_days)
+    detail = f"@{user.username} signed in on {device_from_user_agent(user_agent)}"
+    log_event(db, "login", detail, user.id, ip)
+    # A password is the only way to become an admin from a new device, so tell the owner's phone.
+    if user.is_admin:
+        background.add_task(
+            _push_admin_login, f"{detail} ({ip}). Not you? Sign it out under Security."
+        )
     return _out(user)
 
 
