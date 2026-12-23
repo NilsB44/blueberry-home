@@ -66,6 +66,18 @@ def test_a_stopped_earn_app_and_a_stale_status_are_pushed(pushes, pi):
     assert "hasn't been updated" in pushes[1][1]
 
 
+def test_a_failed_update_is_pushed_once(pushes, pi):
+    marker = get_settings().deploy_log_path.parent / "update-failed"
+    marker.write_text("2026-12-24T04:03:00+01:00\n")  # left by scripts/update-hub.sh
+    with Session(get_engine()) as session:
+        alerts.check(session)
+        alerts.check(session)
+        assert len(pushes) == 1 and "update failed" in pushes[0][1]
+        marker.unlink()  # the next update worked
+        alerts.check(session)
+        assert len(pushes) == 1
+
+
 def test_unsent_alert_is_tried_again(client, pi, monkeypatch):
     calls = []
     monkeypatch.setattr(alerts, "push", lambda *a: calls.append(a) and False)

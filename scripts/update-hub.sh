@@ -6,6 +6,11 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Any step that fails leaves this note, which the hub pushes to the owner's phone once
+# (app/modules/network/alerts.py). A successful update removes it.
+failed() { mkdir -p data/api && date -Iseconds >data/api/update-failed; }
+trap failed ERR
+
 git pull --ff-only
 # One line per new version, listed on the Network page: "<time> <commit> <subject>".
 # A rebuild of the same commit (nightly, or "Update now" with nothing new) adds no line.
@@ -29,10 +34,12 @@ if ! docker compose up -d --wait --wait-timeout 180; then
 		docker image inspect "$image:previous" >/dev/null 2>&1 && docker tag "$image:previous" "$image"
 	done
 	docker compose up -d --wait --wait-timeout 180 || true
+	failed
 	# Ends a pressed "Update now" on the Network page; no new version line, since none went in.
 	touch "$LOG"
 	exit 1
 fi
+rm -f data/api/update-failed
 docker image prune -f
 [[ "${last_commit:-}" == "$commit" ]] || echo "$installed $(git log -1 --format='%h %s')" >>"$LOG"
 # The log's time is when an update last finished, so the Network page knows "Update now" is done.
