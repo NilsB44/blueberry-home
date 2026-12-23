@@ -161,3 +161,23 @@ def test_project_docs_land_in_owners_my_files(files, tmp_path, monkeypatch):
     assert "mine.md" in names(files, "home")
     raw = files.get("/api/files/home/raw", params={"path": "Project/BACKLOG.md"})
     assert raw.text == "# Setup backlog"
+
+
+def test_an_upload_of_unknown_size_stops_before_the_disk_is_full(files, monkeypatch):
+    from collections import namedtuple
+
+    from app.modules.files import router
+
+    Usage = namedtuple("Usage", "total used free")
+    calls = []
+
+    def disk_usage(_):
+        calls.append(1)
+        # Plenty when the upload starts, then the disk fills up while it streams.
+        return Usage(1 << 40, 0, (1 << 40) if len(calls) == 1 else router.RESERVE - 1)
+
+    monkeypatch.setattr(router.shutil, "disk_usage", disk_usage)
+    monkeypatch.setattr(router, "CHECK_EVERY", 1024)
+    chunks = (b"x" * 1024 for _ in range(10))  # sent chunked, without a Content-Length
+    assert upload(files, "stream.bin", chunks).status_code == 507
+    assert names(files) == []

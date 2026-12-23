@@ -31,6 +31,10 @@ Kind = Literal["dir", "image", "video", "audio", "pdf", "text", "other"]
 # file can never run scripts on the hub's origin.
 INLINE = ("image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/heic")
 INLINE_PREFIXES = ("video/", "audio/")
+# Uploads always leave this much of the disk free, and the free space is looked at again every
+# CHECK_EVERY bytes of an upload.
+RESERVE = 256 << 20
+CHECK_EVERY = 32 << 20
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".log", ".json", ".yaml", ".yml"}
 
 
@@ -207,7 +211,7 @@ async def upload(request: Request, root: Root, name: str, path: str = "") -> Ent
     declared = int(header) if header.isdigit() else 0
     if declared > limit:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is too large")
-    if declared > shutil.disk_usage(folder).free - (256 << 20):
+    if declared > shutil.disk_usage(folder).free - RESERVE:
         raise HTTPException(status.HTTP_507_INSUFFICIENT_STORAGE, "Not enough free space")
 
     # Write to a hidden temp file in the same folder, then rename: a dropped connection
@@ -216,10 +220,19 @@ async def upload(request: Request, root: Root, name: str, path: str = "") -> Ent
     size = 0
     try:
         with os.fdopen(fd, "wb") as out:
+            checked = 0
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > limit:
                     raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is too large")
+                # A sender that doesn't say the size up front could otherwise fill the disk
+                # the database and other apps share, so look again every so often.
+                if size - checked >= CHECK_EVERY:
+                    checked = size
+                    if shutil.disk_usage(folder).free < RESERVE:
+                        raise HTTPException(
+                            status.HTTP_507_INSUFFICIENT_STORAGE, "Not enough free space"
+                        )
                 out.write(chunk)
         target = free_name(folder, name)
         os.replace(tmp, target)
