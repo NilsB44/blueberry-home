@@ -588,6 +588,10 @@
 	.jobs li > div {
 		display: grid;
 	}
+	.jobs button {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
 	.meter-row {
 		display: grid;
 		grid-template-columns: 7rem 1fr;

@@ -361,6 +361,10 @@
 		gap: 0.75rem;
 		overflow-wrap: anywhere;
 	}
+	.devices button {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
 	.history > li {
 		display: flex;
 		flex-wrap: wrap;
