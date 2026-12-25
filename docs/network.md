@@ -23,7 +23,8 @@ With an ntfy topic set on the earn apps page, the hub pushes to your phone when:
   reach the phone while it's down, so this comes afterwards);
 - the Pi runs hot (82 °C or more), its power supply is too weak, or a disk is over 90% full;
 - an earn app has stopped or reports a problem, or the Pi's earn status hasn't been updated
-  for 20 minutes.
+  for 20 minutes;
+- an update (nightly or "Update now") failed, so the hub still runs the version before.
 
 Each problem is pushed once, when it starts, and again only if it clears and comes back.
 

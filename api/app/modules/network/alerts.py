@@ -14,6 +14,7 @@ import httpx
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
+from app.config import get_settings
 from app.modules.earn import reminder
 from app.modules.earn.router import read_status
 from app.modules.network import health
@@ -76,6 +77,12 @@ def problems(limits: Limits) -> dict[str, str]:
     for d in pi.disks:
         if d.total_bytes and 1 - d.free_bytes / d.total_bytes > limits.disk_pct / 100:
             found[f"disk:{d.label}"] = f"{d.label}: the disk is over {limits.disk_pct}% full."
+
+    if (get_settings().deploy_log_path.parent / "update-failed").exists():
+        found["update"] = (
+            "The hub's update failed, so it still runs the version before. "
+            "See why on the Pi: journalctl -u hub-update -n 80"
+        )
 
     earn = read_status()
     if earn.generated_at is not None and earn.stale:
