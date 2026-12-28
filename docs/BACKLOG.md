@@ -16,6 +16,20 @@ the fix for that merged, so December's never landed. Once the hub has updated: E
 each such account → add its monthly amount (Avanza: 5 000 kr) to the balance shown → Save.
 Next month's 25th is then added on its own.
 
+## Clear the Pi security warnings (2026-12-28)
+
+The "Open ports" warning about port 61861 was Tailscale's own port, wrongly flagged; the fix
+needs no step. The other two need this on the Pi:
+```bash
+sudo chmod o-rwx ~/hub/data/files   # only you (and the hub) can read your files
+sudo reboot                         # finishes the installed updates; ssh back in after a minute
+```
+Once the hub has updated (the port fix ships with it) and you're back in after the reboot:
+```bash
+sudo systemctl start hub-security-check.service   # re-run the Pi's part now, not on Sunday
+```
+Then press **Run the check now** on the security page; all three should be green.
+
 ## Check the safer update on the Pi (after the 2026-12-04 outage)
 
 Once the "lock API versions" PR has merged, this replaces the hot fix with a proper build and
