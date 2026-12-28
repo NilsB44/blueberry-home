@@ -18,6 +18,7 @@ LISTEN 0 128 127.0.0.1:631 0.0.0.0:*
 LISTEN 0 128 [::1]:631 [::]:*
 LISTEN 0 4096 100.101.102.103:51234 0.0.0.0:*
 LISTEN 0 4096 [fd7a:115c:a1e0::1]:51234 [::]:*
+LISTEN 0 4096 [fd7a:115c:a1e0::7901:66fd]%tailscale0:61861 [::]:*
 LISTEN 0 4096 *:11434 *:*
 LISTEN 0 128 [::]:22 [::]:*"""
     assert pi.listening_ports(ss) == [

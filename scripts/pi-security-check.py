@@ -54,7 +54,7 @@ def check(id: str, title: str, status: str, summary: str, details=()) -> dict:
 
 def _private_to_pi(addr: str) -> bool:
     """Loopback or VPN-only addresses, which nothing on the Wi-Fi or internet can reach."""
-    addr = addr.strip("[]").split("%")[0]
+    addr = addr.split("%")[0].strip("[]")  # ss writes zoned addresses as [addr]%iface
     try:
         ip = ipaddress.ip_address(addr)
     except ValueError:
