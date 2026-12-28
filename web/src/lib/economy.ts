@@ -543,13 +543,16 @@ export function heldValue(e: Economy, account: string, prices: Prices) {
 }
 
 /** Sets each account that holdings name to their value today plus its rest; a rest not yet worked
- * out becomes what the balance has beyond them, keeping the balance. Returns whether anything changed. */
+ * out becomes what the balance has beyond them, keeping the balance. Monthly savings since the last
+ * sync go into the rest, as they are not in the holdings yet. Returns whether anything changed. */
 export function syncAccounts(e: Economy, prices: Prices, today = isoDate()) {
 	let changed = false;
 	for (const a of e.accounts) {
 		const held = heldValue(e, a.name, prices);
 		if (held === null) continue;
+		const saved = projected(a, today);
 		if (a.rest === null) (a.rest = Math.round(current(a, today) - held)), (changed = true);
+		else if (saved) (a.rest = (a.rest ?? 0) + saved), (changed = true);
 		const sum = Math.round(held + (a.rest ?? 0));
 		if (sum !== a.balance || a.since !== today) (a.balance = sum), (a.since = today), (changed = true);
 	}

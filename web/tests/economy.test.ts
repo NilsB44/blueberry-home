@@ -223,7 +223,8 @@ test('accounts that holdings name take their value', () => {
 		holdings: [VOLVO, BTC]
 	} as Economy;
 	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), true);
-	assert.equal(e.accounts[0].balance, 127000);
+	// The holdings plus the saving of 25 November.
+	assert.equal(e.accounts[0].balance, 127500);
 	assert.equal(e.accounts[0].since, '2026-12-02');
 	assert.equal(e.accounts[1].balance, 5);
 	assert.equal(syncAccounts(e, PRICES, '2026-12-02'), false);
@@ -243,6 +244,18 @@ test('a holding added to an account breaks down its balance instead of adding to
 	const later = { accounts: [{ name: 'Avanza', kind: 'investment', balance: 40000, rest: null }], holdings: [{ ...BTC, account: 'Avanza' }] } as Economy;
 	assert.equal(syncAccounts(later, { V: PRICES.V }, '2026-12-02'), false);
 	assert.equal(later.accounts[0].rest, null);
+});
+
+test('the monthly saving still lands on the 25th in an account that follows its holdings', () => {
+	const e = { accounts: [{ name: 'Avanza', kind: 'investment', balance: 33000, monthly: 5000, since: '2026-12-24', rest: 5000 }], holdings: [{ ...VOLVO, account: 'Avanza' }] } as Economy;
+	assert.equal(syncAccounts(e, PRICES, '2026-12-24'), false);
+	assert.equal(syncAccounts(e, PRICES, '2026-12-25'), true);
+	assert.equal(e.accounts[0].rest, 10000);
+	assert.equal(e.accounts[0].balance, 38000);
+	// Counted once, not again on the next sync.
+	assert.equal(syncAccounts(e, PRICES, '2026-12-26'), true);
+	assert.equal(e.accounts[0].balance, 38000);
+	assert.equal(syncAccounts(e, PRICES, '2026-12-26'), false);
 });
 
 test('a fund valued by hand, and the rest of an account that follows its holdings', () => {

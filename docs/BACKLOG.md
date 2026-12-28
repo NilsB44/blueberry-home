@@ -9,6 +9,13 @@ add it here in the same PR. Remove an item once Nils says it is done.
 
 SSH to the Pi first for the Pi steps: `ssh hub`, then `cd ~/hub`.
 
+## Add the missed 25 December saving by hand (2026-12-28)
+
+Accounts with holdings linked to them (like Avanza) lost their monthly saving each month until
+the fix for that merged, so December's never landed. Once the hub has updated: Economy → edit
+each such account → add its monthly amount (Avanza: 5 000 kr) to the balance shown → Save.
+Next month's 25th is then added on its own.
+
 ## Check the safer update on the Pi (after the 2026-12-04 outage)
 
 Once the "lock API versions" PR has merged, this replaces the hot fix with a proper build and
