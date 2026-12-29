@@ -35,7 +35,12 @@ class Yahoo:
             return httpx.Response(self.status, text="nope")
         if request.url.path.endswith("/search"):
             return httpx.Response(200, json={"quotes": self.quotes})
-        meta = {"symbol": "COR", "regularMarketPrice": 250.0, "longName": "Cencora, Inc."}
+        meta = {
+            "symbol": "COR",
+            "regularMarketPrice": 250.0,
+            "longName": "Cencora, Inc.",
+            "currency": "USD",
+        }
         result = {"meta": meta, "events": {"dividends": self.dividends}}
         return httpx.Response(200, json={"chart": {"result": [result], "error": None}})
 
@@ -59,6 +64,7 @@ def test_finds_a_holding_by_name_with_its_sector_and_last_years_dividends(admin_
         "sector": "Health care",
         "region": "North America",
         "dividend_pct": 1.0,
+        "currency": "USD",
         "month": "",
     }
     assert world.requests[0].url.params["q"] == "Cencora"

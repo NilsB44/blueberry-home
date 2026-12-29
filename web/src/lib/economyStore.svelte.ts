@@ -1,6 +1,6 @@
 /** The owner's economy, loaded and saved the same way by the economy and goals pages. */
 import { api } from './api.ts';
-import { complete, dividendYield, isoDate, pick, project, record, syncAccounts, toLookUp, type Economy, type Found, type Prices } from './economy.ts';
+import { complete, CURRENCIES, dividendYield, isoDate, pick, project, record, syncAccounts, toLookUp, type Economy, type Found, type Prices } from './economy.ts';
 import { session } from './session.svelte.ts';
 
 export type PriceHistory = { prices: Prices; ig_configured: boolean; error: string };
@@ -38,6 +38,9 @@ export function useEconomy() {
 					headers: { 'content-type': 'application/json' }
 				});
 				(h.found = { ...f, month: isoDate().slice(0, 7) }), (h.yahoo = f.symbol);
+				// Priced from Yahoo, so in the currency Yahoo quotes it in, converted with IG's market for it.
+				if (!h.epic && f.currency && f.currency in CURRENCIES)
+					(h.fx_epic = CURRENCIES[f.currency]), (h.fx_name = f.currency === 'SEK' ? '' : `${f.currency}/SEK`);
 			} catch (err) {
 				failed.push(`${h.name}: ${(err as Error).message}`);
 				const none = { symbol: h.yahoo || '', name: '', type: '', sector: '', region: '', dividend_pct: 0 };

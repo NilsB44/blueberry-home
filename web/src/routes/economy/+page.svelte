@@ -24,6 +24,8 @@
 		trend,
 		valueHistory,
 		valueOf,
+		addShares,
+		priceKey,
 		costOf,
 		sortHoldings,
 		SORTS,
@@ -76,8 +78,21 @@
 		else e!.holdings[hold] = d;
 		keepBalances(was?.account, d.account);
 		(draft = null), (finding = null);
-		// A new holding, or a changed Yahoo symbol, is looked up now rather than next month.
-		eco.lookUp(e!);
+		// A new holding, or a changed Yahoo symbol, is looked up now rather than next month; one not
+		// on IG is then priced from Yahoo now rather than at the next check.
+		eco.lookUp(e!).then(() => {
+			if (!d.epic) checkPrices();
+		});
+	}
+
+	// Shares bought since, like a monthly saving: added to the count without opening the holding.
+	let more = $state<number | null>(null);
+	function buyMore(i: number) {
+		if (!(more! > 0)) return;
+		const h = e!.holdings[i];
+		e!.holdings[i] = addShares($state.snapshot(h) as Holding, more!, eco.ph.prices);
+		keepBalances(h.account);
+		more = null;
 	}
 
 	// A holding added, changed or removed breaks down its account's balance rather than changing it:
@@ -458,7 +473,7 @@
 					<div class="row muted small"><span>{hist[0].day}</span><span class="saved">{hist.at(-1)!.day}</span></div>
 				{/if}
 				<p class="muted small">
-					Priced from IG at 09:30, 16:00, 17:45 and 22:15, around Stockholm and New York opening and closing; a closed market keeps its last price. The dashed line is what you paid.
+					Priced from IG, or Yahoo Finance for those not on IG, at 09:30, 16:00, 17:45 and 22:15, around Stockholm and New York opening and closing; a closed market keeps its last price. The dashed line is what you paid.
 					{#if !eco.ph.ig_configured}Set up IG first (see the trading page's guide).{/if}
 				</p>
 				{#if eco.ph.error}<p class="error">{eco.ph.error}</p>{/if}
@@ -497,7 +512,7 @@
 								{#each Object.keys(CURRENCIES) as c}<option value={c}>{c}</option>{/each}
 								<option value="other">{currencyOf(d) === 'other' && d.fx_epic ? d.fx_name || d.fx_epic : 'Other (search IG)'}</option>
 							</select>
-							<span class="muted small">The currency its market is quoted in on IG.</span>
+							<span class="muted small">The currency its market is quoted in. Set by itself from Yahoo when it isn't on IG.</span>
 						</label>
 						<label>
 							GAV per share ({currencyOf(d) === 'other' ? d.fx_name?.slice(0, 3) || 'its currency' : currencyOf(d)})
@@ -525,12 +540,13 @@
 						</div>
 						<span class="muted">Where its daily price comes from. Search for it by name.</span>
 						{#if d.epic}
-							<button type="button" class="ghost" onclick={() => ((d.epic = ''), (d.market_name = ''))}>Not on IG? Type its value instead</button>
+							<button type="button" class="ghost" onclick={() => ((d.epic = ''), (d.market_name = ''))}>Not on IG? Price it from Yahoo instead</button>
 						{:else}
+							<span class="muted">Not on IG? Then its daily price comes from Yahoo Finance, by the symbol below.</span>
 							<label>
-								Or, if IG doesn't have it (most funds), its value today (SEK)
+								Only if Yahoo has no price either (most funds): its value today (SEK)
 								<input type="number" min="0" step="any" bind:value={d.value} />
-								<span class="muted small">Update it now and then, when you check the fund.</span>
+								<span class="muted small">Leave it at 0 for a share. Update it now and then, when you check the fund.</span>
 							</label>
 						{/if}
 					</div>
@@ -605,6 +621,13 @@
 						<p class="muted small">{account || 'No account'}</p>
 						{#each sortHoldings(list, sortBy, values, costs) as { h, i } (i)}
 							<ItemRow name={h.name} onedit={() => editHolding(i)} onremove={() => removeHolding(i)}>
+								{#snippet details()}
+									<form class="line" onsubmit={(ev) => (ev.preventDefault(), buyMore(i))}>
+										<input type="number" min="0" step="any" bind:value={more} placeholder="Bought, like 1" aria-label="Shares bought" />
+										<button disabled={!(more! > 0)}>Add</button>
+									</form>
+									<span class="muted small">Adds to the {h.quantity} you have{h.gav > 0 ? "; the GAV takes today's price into account" : ''}.</span>
+								{/snippet}
 								<span class="grow">
 									{h.name || 'Unnamed'} <span class="muted small">· {h.quantity} st</span>
 									{#if h.found?.dividend_pct}
@@ -621,13 +644,14 @@
 										{#if costs[i] !== null}<br /><span class={values[i]! >= costs[i]! ? 'ok' : 'no'}>
 												{values[i]! >= costs[i]! ? '+' : '−'}{sek(Math.abs(values[i]! - costs[i]!))}</span
 											>{/if}
-									{:else}<span class="muted">{h.epic ? 'no price yet' : 'no market'}</span>{/if}
+									{:else}<span class="muted">{priceKey(h) ? 'no price yet' : 'no market'}</span>{/if}
 								</span>
 							</ItemRow>
 						{/each}
 					{:else}
 						<p class="muted">No holdings yet. Add each share, fund or coin you own to follow its value.</p>
 					{/each}
+					<p class="muted small">Tap a holding to add shares you bought, like a monthly saving.</p>
 					<button type="button" class="ghost" onclick={() => editHolding(null)}>Add a holding</button>
 				</div>
 			{/if}

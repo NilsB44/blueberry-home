@@ -1,8 +1,10 @@
-"""What a holding is, from Yahoo Finance: its symbol, kind, sector and dividend yield.
+"""What a holding is, from Yahoo Finance: its symbol, kind, sector and dividend yield; and the
+daily price of a holding IG doesn't have (see prices.py).
 
 Yahoo has no official API; these are the open endpoints its own site uses, with no key or
 cookie. They can change without notice: then a lookup fails with a short reason and the holding
-keeps what it had. The web app asks once a month per holding, so this is a few calls a month.
+keeps what it had. The web app asks once a month per holding, and the price check once per
+holding without an IG market at each of its check times, so this is a few calls a day.
 """
 
 import math
@@ -90,20 +92,26 @@ def find(client: httpx.Client, name: str) -> dict:
     return quotes[0]
 
 
-def dividend_pct(client: httpx.Client, symbol: str) -> tuple[float, str]:
-    """The last year's dividends as % of today's price, and Yahoo's name for it."""
+def _chart(client: httpx.Client, symbol: str, params: dict) -> tuple[dict, dict, float]:
+    """Yahoo's chart for a symbol: the result, its meta, and today's price."""
     if not SYMBOL.fullmatch(symbol) or symbol.strip(".") == "":
         raise YahooError(f"{symbol[:24]!r} isn't a Yahoo Finance symbol.")
-    data = _get(
-        client, CHART + escape(symbol, safe=""), {"range": "1y", "interval": "1mo", "events": "div"}
-    )
+    data = _get(client, CHART + escape(symbol, safe=""), params)
     result = ((data.get("chart") or {}).get("result") or [None])[0]
     if not result:
         raise YahooError(f"Yahoo Finance has no prices for {symbol}.")
     meta = result.get("meta") or {}
     price = meta.get("regularMarketPrice")
-    if not isinstance(price, int | float) or not price > 0:
+    if not isinstance(price, int | float) or not price > 0 or not math.isfinite(price):
         raise YahooError(f"Yahoo Finance has no price for {symbol}.")
+    return result, meta, float(price)
+
+
+def dividend_pct(client: httpx.Client, symbol: str) -> tuple[float, str, str]:
+    """The last year's dividends as % of today's price, Yahoo's name for it, and its currency."""
+    result, meta, price = _chart(
+        client, symbol, {"range": "1y", "interval": "1mo", "events": "div"}
+    )
     year_ago = time.time() - 365 * 86400
     paid = sum(
         d.get("amount") or 0
@@ -112,11 +120,24 @@ def dividend_pct(client: httpx.Client, symbol: str) -> tuple[float, str]:
     )
     pct = paid / price * 100
     name = meta.get("longName") or meta.get("shortName") or symbol
-    return (round(pct, 2) if math.isfinite(pct) else 0.0), name
+    return (round(pct, 2) if math.isfinite(pct) else 0.0), name, str(meta.get("currency") or "")
+
+
+def prices(symbols: list[str]) -> tuple[dict[str, float], list[str]]:
+    """Today's price per symbol, in its own currency, and why Yahoo gave none for the others."""
+    found, why = {}, []
+    with make_client() as client:
+        for symbol in symbols:
+            try:
+                found[symbol] = _chart(client, symbol, {"range": "1d", "interval": "1d"})[2]
+            except YahooError as e:
+                why.append(str(e))
+    return found, why
 
 
 def look_up(name: str, symbol: str = "") -> dict:
-    """A holding's symbol, Yahoo's name for it, type, sector, region and dividend yield. With a
+    """A holding's symbol, Yahoo's name for it, type, sector, region, dividend yield and
+    currency. With a
     symbol, that one; otherwise Yahoo's best match for the name."""
     with make_client() as client:
         quote = {} if symbol else find(client, name)
@@ -131,7 +152,7 @@ def look_up(name: str, symbol: str = "") -> dict:
                 ),
                 {},
             )
-        pct, yahoo_name = dividend_pct(client, symbol)
+        pct, yahoo_name, currency = dividend_pct(client, symbol)
     return {
         "symbol": symbol,
         "name": quote.get("longname") or quote.get("shortname") or yahoo_name,
@@ -139,4 +160,5 @@ def look_up(name: str, symbol: str = "") -> dict:
         "sector": SECTORS.get(quote.get("sector", ""), ""),
         "region": region(symbol, quote.get("quoteType", "")),
         "dividend_pct": pct,
+        "currency": currency[:8],
     }

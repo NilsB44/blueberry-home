@@ -43,7 +43,12 @@ To revoke access, delete the key on OKX.
   account's balance every price check. When you type the account's balance, the part its holdings
   don't cover (cash, funds IG can't price) is kept as the account's *rest*, so the total follows the
   share prices from then on.
-- A fund IG doesn't have is added as a holding without a market, with its value in SEK typed by hand.
+- A share IG doesn't have (like Waste Management) is added without an IG market: its daily price
+  then comes from Yahoo Finance by its symbol, at the same check times, converted to SEK with IG's
+  market for the currency Yahoo quotes it in. Only a fund Yahoo has no price for either gets its
+  value in SEK typed by hand.
+- Tap a holding in the list to add shares you bought (like a monthly saving) without editing it;
+  its GAV becomes the average of the old GAV and today's price.
 - Holdings and accounts have an optional type, sector and region from fixed lists. A holding's type
   is filled in from IG's market type when picked. An account's tags describe its rest, or the whole
   account when no holdings count toward it (OKX as Crypto, Trine as Lending).

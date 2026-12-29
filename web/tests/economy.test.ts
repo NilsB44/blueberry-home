@@ -1,7 +1,7 @@
 // Run with `npm test` (Node strips the types; no test framework needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, sortHoldings, shareHistory, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
+import { counted, trend, byAccount, logoDomain, missing, current, netWorth, historyOf, label, paydays, pick, short, soonest, easiest, lifeProgress, pace, goodreadsId, countShelf, complete, type LifeGoal, priceOn, progress, project, rebase, record, span, syncAccounts, heldValue, costOf, sortHoldings, shareHistory, currencyOf, pieces, slices, autoTags, monthlyChange, dividendYield, toLookUp, valueHistory, valueOf, addShares, type Account, type Economy, type Goal, type Growth, type Holding, type Prices } from '../src/lib/economy.ts';
 
 test('counts each 25th after the day the balance was entered', () => {
 	assert.equal(paydays('2026-11-17', '2026-11-24'), 0);
@@ -262,7 +262,8 @@ test('a fund valued by hand, and the rest of an account that follows its holding
 	const fund: Holding = { ...VOLVO, name: 'Index fund', epic: '', value: 50000, account: 'ISK' };
 	assert.equal(valueOf(fund, PRICES), 50000);
 	assert.equal(valueOf({ ...fund, value: 0 }, PRICES), null);
-	assert.deepEqual(missing({ ...fund, value: 0 }), ['Its IG market (press Find market), or its value typed by hand.']);
+	// Without a value it is priced from Yahoo once its symbol is found.
+	assert.deepEqual(missing({ ...fund, value: 0 }), []);
 	assert.deepEqual(missing(fund), []);
 	const e = { accounts: [{ name: 'ISK', kind: 'investment', balance: 0, rest: 2000 }], holdings: [{ ...VOLVO, account: 'ISK' }, fund] } as Economy;
 	assert.equal(heldValue(e, 'ISK', PRICES), 78000);
@@ -380,8 +381,7 @@ test('a holding says what it still needs before it can be saved', () => {
 	const empty: Holding = { name: ' ', epic: '', quantity: 0, gav: 0, fx_epic: '', scale: 1, account: '', alert_pct: 0, alert_days: 7 };
 	assert.deepEqual(missing(empty), [
 		'A name, like Cencora.',
-		'How many you own, more than 0.',
-		'Its IG market (press Find market), or its value typed by hand.'
+		'How many you own, more than 0.'
 	]);
 	// A cleared number field is null: an empty GAV or alert counts as 0, an empty scale doesn't.
 	const cleared = { ...VOLVO, gav: null, alert_pct: null, scale: null, alert_days: 400 } as unknown as Holding;
@@ -492,4 +492,23 @@ test('the overview leaves property out only when it is turned off', () => {
 	e.include_property = false;
 	assert.deepEqual(counted(e).map((a) => a.name), ['Mortgage', 'Avanza']);
 	assert.equal(netWorth(counted(e), '2026-12-03'), -1900000);
+});
+
+test('a holding not on IG is priced from Yahoo, and its typed value is the fallback', () => {
+	const wm: Holding = { ...BTC, name: 'Waste Management', epic: '', yahoo: 'WM', quantity: 3, gav: 200, value: 5000 };
+	assert.equal(valueOf(wm, PRICES), 5000);
+	const prices = { ...PRICES, 'yahoo:WM': { '2026-12-02': 220 } };
+	assert.equal(valueOf(wm, prices), 3 * 220 * 11);
+	assert.deepEqual(valueHistory([wm], prices), [{ day: '2026-12-02', value: 7260 }]);
+	// An IG market wins over the Yahoo symbol.
+	assert.equal(valueOf({ ...wm, epic: 'B', quantity: 1 }, prices), 990000);
+});
+
+test('buying more moves the GAV towards today\'s price', () => {
+	const more = addShares(VOLVO, 100, PRICES);
+	assert.equal(more.quantity, 200);
+	assert.equal(more.gav, 265);
+	// Without a GAV or a price yet, only the count changes.
+	assert.equal(addShares({ ...VOLVO, gav: 0 }, 1, PRICES).gav, 0);
+	assert.deepEqual(addShares({ ...VOLVO, epic: 'none' }, 1, PRICES), { ...VOLVO, epic: 'none', quantity: 101 });
 });

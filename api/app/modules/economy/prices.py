@@ -1,6 +1,7 @@
 """Daily prices for the holdings on the economy page, read from IG's API with the trading page's
-login. Once a day after the markets close, one request for every market a holding uses; the web
-app turns them into values and gains in SEK. A holding can also ask for an ntfy push when its
+login, and from Yahoo Finance for a holding IG doesn't have (stored as "yahoo:" and its symbol).
+At set times each day, one IG request for every market a holding uses; the web app turns them
+into values and gains in SEK. A holding can also ask for an ntfy push when its
 price moves a lot, which shows among the trading page's alerts too.
 
 A background task like the Honeygain reminder: it wakes every minute and checks at set times."""
@@ -16,6 +17,7 @@ from sqlmodel import Session, select
 
 from app.config import get_settings
 from app.db import get_engine
+from app.modules.economy import yahoo
 from app.modules.economy.models import EconomyData, MarketPrice
 from app.modules.electricity import prices as electricity
 from app.modules.security.models import HubSetting
@@ -33,6 +35,8 @@ CHECK_TIMES = (time(9, 30), time(16, 0), time(17, 45), time(22, 15))
 WAKE_SECONDS = 60
 # IG takes up to 50 markets in one request.
 MAX_MARKETS = 50
+# Before a Yahoo Finance symbol where a price is stored in place of an IG market.
+YAHOO = "yahoo:"
 
 
 class _State:
@@ -50,9 +54,14 @@ def holdings(session: Session) -> list:
     return [h for row in rows for h in Economy.model_validate_json(row.data).holdings]
 
 
+def key(h) -> str:
+    """Where a holding's price is stored: its IG market, else its Yahoo symbol; "" for neither."""
+    return h.epic or (YAHOO + h.yahoo if h.yahoo else "")
+
+
 def epics_in_use(session: Session) -> list[str]:
     """Every market a holding is priced in or converted to SEK with."""
-    found = {e for h in holdings(session) for e in (h.epic, h.fx_epic) if e}
+    found = {e for h in holdings(session) for e in (key(h), h.fx_epic) if e}
     return sorted(found)[:MAX_MARKETS]
 
 
@@ -83,8 +92,8 @@ def check_moves(client: httpx.Client, session: Session, day: date) -> list[Tradi
         last = alerted.get(h.name)
         if last and day - date.fromisoformat(last) < timedelta(days=h.alert_days):
             continue
-        now = _price_on(session, h.epic, day)
-        then = _price_on(session, h.epic, day - timedelta(days=h.alert_days))
+        now = _price_on(session, key(h), day)
+        then = _price_on(session, key(h), day - timedelta(days=h.alert_days))
         if not now or not then:
             continue
         change = (now - then) / then * 100
@@ -168,13 +177,25 @@ def fetch_mids(client: httpx.Client, epics: list[str]) -> tuple[dict[str, float]
 def check(client: httpx.Client, session: Session, day: date) -> int:
     """Stores today's price for every market in use, replacing an earlier one from today.
     Returns how many were stored."""
-    epics = epics_in_use(session)
-    if not epics:
+    keys = epics_in_use(session)
+    if not keys:
         state.error = ""
         return 0
-    # One IG session for the hub: never log in from two threads at once.
-    with ig._tick_lock:
-        mids, missing = fetch_mids(client, epics)
+    symbols = [k.removeprefix(YAHOO) for k in keys if k.startswith(YAHOO)]
+    epics = [k for k in keys if not k.startswith(YAHOO)]
+    found, missing = yahoo.prices(symbols) if symbols else ({}, [])
+    mids = {YAHOO + s: p for s, p in found.items()}
+    # Stored first, so they are kept even when IG then fails.
+    for k, price in mids.items():
+        session.merge(MarketPrice(day=day, epic=k, price=price))
+    session.commit()
+    state.error = "; ".join(missing)
+    if epics:
+        # One IG session for the hub: never log in from two threads at once.
+        with ig._tick_lock:
+            ig_mids, ig_missing = fetch_mids(client, epics)
+        mids |= ig_mids
+        missing += ig_missing
     for epic, price in mids.items():
         session.merge(MarketPrice(day=day, epic=epic, price=price))
     session.commit()
@@ -202,7 +223,7 @@ def check_now(client: httpx.Client, session: Session) -> int:
 
 def tick(client: httpx.Client, now: datetime) -> None:
     """The latest check time that has come, unless it already ran: the day's average
-    electricity price, then the holdings' prices if IG is set up."""
+    electricity price, then the holdings' prices."""
     local = now.astimezone(ZoneInfo(get_settings().timezone))
     passed = [t for t in CHECK_TIMES if t <= local.time()]
     if not passed:
@@ -217,12 +238,12 @@ def tick(client: httpx.Client, now: datetime) -> None:
             electricity.push_cheapest(client, session, local.date() + timedelta(days=1))
         except (httpx.HTTPError, ValueError) as e:
             log.warning("Couldn't store the electricity price: %s", e)
-        if ig.ig_configured():
-            try:
-                check(client, session, local.date())
-            except (ig.IgError, httpx.HTTPError, ValueError) as e:
-                log.warning("Price check for holdings failed: %s", e)
-                state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."
+        try:
+            check(client, session, local.date())
+        except (ig.IgError, httpx.HTTPError, ValueError) as e:
+            log.warning("Price check for holdings failed: %s", e)
+            state.error = str(e) if isinstance(e, ig.IgError) else "Couldn't reach IG."
+            if ig.ig_configured():
                 return  # Tried again on the next wake.
         done.value = slot
         done.changed_at = now
