@@ -164,18 +164,21 @@ class Found(BaseModel):
     region: Tag = ""
     # The last year's dividends as % of the price.
     dividend_pct: float = Field(default=0, ge=0, le=100)
+    # The currency Yahoo quotes it in, like USD.
+    currency: Annotated[str, Field(max_length=8)] = ""
     # The month it was looked up (YYYY-MM), so it is asked again next month.
     month: Annotated[str, Field(max_length=7)] = ""
 
 
 class Holding(BaseModel):
-    """A share, index or coin valued every day from IG's price (see prices.py), or a fund IG
-    doesn't have, valued by hand."""
+    """A share, index or coin valued every day from IG's price (see prices.py); without an IG
+    market, from Yahoo Finance's price for its symbol; or, when Yahoo has none either (most
+    funds), valued by hand."""
 
     name: Name
-    # IG's id for the market, found with the trading page's market search. "": valued by hand.
+    # IG's id for the market, found with the trading page's market search. "": not on IG.
     epic: Epic
-    # SEK, typed by hand, when there is no epic.
+    # SEK, typed by hand, for one with neither an epic nor a Yahoo price.
     value: Positive = 0
     # Yahoo Finance's symbol, found by name the first time and correctable; and what it says.
     yahoo: Symbol = ""

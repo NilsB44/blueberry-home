@@ -69,9 +69,10 @@ export type Snapshot = { month: string; balances: Record<string, number>; pieces
 // fx_epic: IG's market for its currency in SEK, if not SEK. scale: IG's price times this is the price
 // (0.01 for prices in cents). account: the account whose balance becomes the value of its holdings.
 // What Yahoo Finance says a holding is, and the month it was asked (YYYY-MM), to ask again next month.
-export type Found = { symbol: string; name: string; type: string; sector: string; region?: string; dividend_pct: number; month: string };
-// value: SEK, typed by hand, for one IG can't price (most funds); then epic is ''.
-// yahoo: its Yahoo Finance symbol, found by name the first time; found: what Yahoo said.
+export type Found = { symbol: string; name: string; type: string; sector: string; region?: string; dividend_pct: number; currency?: string; month: string };
+// yahoo: its Yahoo Finance symbol, found by name the first time; found: what Yahoo said. With no
+// epic (not on IG), its daily price comes from Yahoo for that symbol.
+// value: SEK, typed by hand, for one neither IG nor Yahoo can price (most funds); then epic is ''.
 export type Holding = Tags & {
 	name: string;
 	value?: number;
@@ -463,12 +464,25 @@ export function priceOn(prices: Prices, epic: string, day?: string) {
 	return found;
 }
 
-/** A holding's value in SEK on a day (the latest without one), or null while a price is missing. */
+/** Where a holding's daily price is kept: its IG market, else its Yahoo symbol, as the hub stores it. */
+export const priceKey = (h: Holding) => h.epic || (h.yahoo ? `yahoo:${h.yahoo}` : '');
+
+/** A holding's value in SEK on a day (the latest without one), or null while a price is missing.
+ * One not on IG without a Yahoo price falls back on its value typed by hand. */
 export function valueOf(h: Holding, prices: Prices, day?: string) {
-	if (!h.epic) return h.value && h.value > 0 ? h.value : null;
-	const price = priceOn(prices, h.epic, day);
+	const price = priceKey(h) ? priceOn(prices, priceKey(h), day) : null;
+	if (price === null && !h.epic) return h.value && h.value > 0 ? h.value : null;
 	const fx = h.fx_epic ? priceOn(prices, h.fx_epic, day) : 1;
 	return price === null || fx === null ? null : h.quantity * price * h.scale * fx;
+}
+
+/** A holding after buying more at today's price, like a monthly saving: its GAV becomes the
+ * average of what it was and today's price, when both are known. */
+export function addShares(h: Holding, more: number, prices: Prices): Holding {
+	const price = priceKey(h) ? priceOn(prices, priceKey(h)) : null;
+	const quantity = h.quantity + more;
+	const gav = h.gav > 0 && price !== null ? (h.quantity * h.gav + more * price * h.scale) / quantity : h.gav;
+	return { ...h, quantity, gav: Math.round(gav * 10000) / 10000 };
 }
 
 /** What was paid for a holding in SEK: its GAV, converted at today's rate. null when its GAV or
@@ -489,7 +503,6 @@ export function missing(h: Holding): string[] {
 	const out: string[] = [];
 	if (!h.name?.trim()) out.push('A name, like Cencora.');
 	if (!(h.quantity > 0)) out.push('How many you own, more than 0.');
-	if (!h.epic && !(h.value! > 0)) out.push('Its IG market (press Find market), or its value typed by hand.');
 	if (h.gav != null && !(h.gav >= 0)) out.push('A GAV of 0 or more (0: not known).');
 	if (!(h.scale > 0)) out.push('A scale above 0 (normally 1).');
 	if (h.alert_pct != null && !(h.alert_pct >= 0)) out.push('An alert % of 0 or more (0: no alert).');
@@ -526,7 +539,7 @@ export function sortHoldings<T extends { h: Holding; i: number }>(list: T[], by:
 
 /** All holdings' value in SEK, on each day that has prices for every one of them. */
 export function valueHistory(holdings: Holding[], prices: Prices) {
-	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[h.epic] ?? {})))].sort();
+	const days = [...new Set(holdings.flatMap((h) => Object.keys(prices[priceKey(h)] ?? {})))].sort();
 	const out: { day: string; value: number }[] = [];
 	for (const day of days) {
 		const values = holdings.map((h) => valueOf(h, prices, day));

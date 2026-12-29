@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app import db as db_module
 from app.config import get_settings
-from app.modules.economy import prices
+from app.modules.economy import prices, yahoo
 from app.modules.economy.models import MarketPrice
 from app.modules.trading import watcher
 
@@ -246,3 +246,51 @@ def test_a_market_without_a_price_is_named_in_the_error(admin_client, ig):
     # Fixed: the next check clears the error.
     ig.quotes[BTC] = (90_000.0, 90_100.0)
     assert admin_client.post("/api/economy/prices/check").json()["error"] == ""
+
+
+@pytest.fixture
+def yahoo_prices(monkeypatch):
+    """Yahoo Finance's chart: today's price by symbol; a symbol missing has no prices."""
+    quotes = {"WM": 215.5}
+    asked = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        symbol = request.url.path.rsplit("/", 1)[1]
+        asked.append(symbol)
+        if symbol not in quotes:
+            return httpx.Response(200, json={"chart": {"result": None}})
+        meta = {"regularMarketPrice": quotes[symbol], "currency": "USD"}
+        return httpx.Response(200, json={"chart": {"result": [{"meta": meta}]}})
+
+    monkeypatch.setattr(
+        yahoo, "make_client", lambda: httpx.Client(transport=httpx.MockTransport(handle))
+    )
+    return asked
+
+
+WM = {"name": "Waste Management", "epic": "", "yahoo": "WM", "quantity": 3, "fx_epic": USDSEK}
+
+
+def test_a_holding_not_on_ig_is_priced_from_yahoo(admin_client, ig, yahoo_prices):
+    fund = {"name": "Fund", "epic": "", "quantity": 1, "value": 1000}
+    admin_client.put("/api/economy", json={"holdings": [WM, fund, HOLDINGS["holdings"][0]]})
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert list(r["prices"]["yahoo:WM"].values()) == [215.5]
+    # Its currency still comes from IG; a holding with neither a market nor a symbol isn't asked.
+    assert list(r["prices"][USDSEK].values()) == [11.0] and r["error"] == ""
+    assert yahoo_prices == ["WM"]
+    # One Yahoo has no price for is named, and the others are still stored.
+    admin_client.put("/api/economy", json={"holdings": [WM, {**WM, "name": "X", "yahoo": "NOPE"}]})
+    r = admin_client.post("/api/economy/prices/check").json()
+    assert r["error"] == "Yahoo Finance has no prices for NOPE." and r["prices"]["yahoo:WM"]
+
+
+def test_yahoo_prices_are_checked_without_ig(admin_client, yahoo_prices):
+    admin_client.put("/api/economy", json={"holdings": [{**WM, "fx_epic": ""}]})
+    # The electricity price is asked for too; it has none here.
+    offline = httpx.MockTransport(lambda request: httpx.Response(404))
+    with httpx.Client(transport=offline) as client:
+        prices.tick(client, datetime(2026, 12, 2, 21, 30, tzinfo=UTC))
+        prices.tick(client, datetime(2026, 12, 2, 21, 40, tzinfo=UTC))
+    assert stored() == {(date(2026, 12, 2), "yahoo:WM"): 215.5}
+    assert yahoo_prices == ["WM"]
